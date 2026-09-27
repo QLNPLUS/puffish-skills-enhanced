@@ -1,0 +1,31 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="puffish_skills_enhanced"
+version="${version}"
+displayName="Pufferfish's Skills Enhanced"
+authors=""
+description='''Adds an in-game skill tree editor for Pufferfish's Skills.'''
+
+[[dependencies.puffish_skills_enhanced]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.puffish_skills_enhanced]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.puffish_skills_enhanced]]
+modId="puffish_skills"
+mandatory=true
+versionRange="[0.19.1,)"
+ordering="AFTER"
+side="BOTH"
