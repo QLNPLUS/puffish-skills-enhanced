@@ -10,22 +10,34 @@ import net.puffish.skillsenhanced.editor.EditorDocument;
 public final class CategoryPropertiesScreen extends Screen {
 	private final EditorDocument document;
 	private final SkillsEditorScreen parent;
+	private final Screen returnScreen;
 	private TextFieldWidget titleField;
 	private TextFieldWidget descriptionField;
 	private TextFieldWidget iconField;
 	private TextFieldWidget backgroundField;
+	private TextFieldWidget backgroundWidthField;
+	private TextFieldWidget backgroundHeightField;
 	private TextFieldWidget pointsField;
 	private TextFieldWidget pointLimitField;
 	private String iconType;
+	private String backgroundPosition;
+	private boolean customBackground;
 	private boolean unlockedByDefault;
 	private boolean exclusiveRoot;
 	private boolean eraseOnDeath;
 
 	public CategoryPropertiesScreen(EditorDocument document, SkillsEditorScreen parent) {
+		this(document, parent, parent);
+	}
+
+	public CategoryPropertiesScreen(EditorDocument document, SkillsEditorScreen parent, Screen returnScreen) {
 		super(Text.literal("分类设置"));
 		this.document = document;
 		this.parent = parent;
+		this.returnScreen = returnScreen;
 		this.iconType = document.getCategoryIconType();
+		this.customBackground = document.isCustomBackground();
+		this.backgroundPosition = document.getCategoryBackgroundPosition();
 		this.unlockedByDefault = document.getCategoryBoolean("unlocked_by_default", true);
 		this.exclusiveRoot = document.getCategoryBoolean("exclusive_root", false);
 		this.eraseOnDeath = document.getCategoryBoolean("erase_on_death", false);
@@ -34,13 +46,18 @@ public final class CategoryPropertiesScreen extends Screen {
 	@Override
 	protected void init() {
 		var left = width / 2 - 130;
-		var x = left + 108;
-		titleField = addDrawableChild(field(x, 54, 152, document.getCategoryString("title", document.getCategoryId())));
-		descriptionField = addDrawableChild(field(x, 80, 152, document.getCategoryString("description", "")));
-		iconField = addDrawableChild(field(x, 106, 152, document.getCategoryIconValue()));
-		backgroundField = addDrawableChild(field(x, 158, 152, document.getCategoryString("background", "minecraft:textures/gui/advancements/backgrounds/stone.png")));
-		pointsField = addDrawableChild(field(x, 184, 152, Integer.toString(document.getCategoryInt("starting_points", 0))));
-		pointLimitField = addDrawableChild(field(x, 210, 152, document.getCategoryString("spent_points_limit", "")));
+		var fieldX = left + 108;
+		titleField = addDrawableChild(field(fieldX, 52, 152, document.getCategoryString("title", document.getCategoryId())));
+		descriptionField = addDrawableChild(field(fieldX, 78, 152, document.getCategoryString("description", "")));
+		iconField = addDrawableChild(field(fieldX, 104, 152, document.getCategoryIconValue()));
+		backgroundField = addDrawableChild(field(fieldX, 156, 152,
+				document.getCategoryBackgroundTexture("minecraft:textures/gui/advancements/backgrounds/stone.png")));
+		backgroundWidthField = addDrawableChild(field(fieldX, 212, 68, Integer.toString(document.getCategoryBackgroundWidth())));
+		backgroundHeightField = addDrawableChild(field(fieldX + 78, 212, 68, Integer.toString(document.getCategoryBackgroundHeight())));
+		pointsField = addDrawableChild(field(fieldX, 238, 152, Integer.toString(document.getCategoryInt("starting_points", 0))));
+		pointLimitField = addDrawableChild(field(fieldX, 264, 152, document.getCategoryString("spent_points_limit", "")));
+		backgroundWidthField.setEditable(customBackground);
+		backgroundHeightField.setEditable(customBackground);
 
 		addDrawableChild(ButtonWidget.builder(Text.literal("图标类型: " + iconType), button -> {
 			iconType = switch (iconType) {
@@ -49,14 +66,56 @@ public final class CategoryPropertiesScreen extends Screen {
 				default -> "item";
 			};
 			button.setMessage(Text.literal("图标类型: " + iconType));
-		}).dimensions(left, 106, 102, 20).build());
-		addToggle(left, 236, "默认解锁", unlockedByDefault, value -> unlockedByDefault = value);
-		addToggle(left, 262, "根技能互斥", exclusiveRoot, value -> exclusiveRoot = value);
-		addToggle(left, 288, "死亡时清空", eraseOnDeath, value -> eraseOnDeath = value);
+		}).dimensions(left, 104, 102, 20).build());
+		addDrawableChild(ButtonWidget.builder(Text.literal(customBackground ? "背景格式: 自定义" : "背景格式: 原版平铺"), button -> {
+			customBackground = !customBackground;
+			backgroundWidthField.setEditable(customBackground);
+			backgroundHeightField.setEditable(customBackground);
+			button.setMessage(Text.literal(customBackground ? "背景格式: 自定义" : "背景格式: 原版平铺"));
+		}).dimensions(left, 130, 102, 20).build());
+		addDrawableChild(ButtonWidget.builder(Text.literal("背景定位: " + positionLabel(backgroundPosition)), button -> {
+			backgroundPosition = switch (backgroundPosition) {
+				case "none" -> "tile";
+				case "tile" -> "fill";
+				case "fill" -> "fill_width";
+				case "fill_width" -> "fill_height";
+				default -> "none";
+			};
+			button.setMessage(Text.literal("背景定位: " + positionLabel(backgroundPosition)));
+		}).dimensions(left, 178, 194, 20).build());
+		addToggle(left, 290, "默认解锁", unlockedByDefault, value -> unlockedByDefault = value);
+		addToggle(left, 316, "根技能互斥", exclusiveRoot, value -> exclusiveRoot = value);
+		addToggle(left, 342, "死亡时清空", eraseOnDeath, value -> eraseOnDeath = value);
+		addDrawableChild(ButtonWidget.builder(Text.literal(experienceButtonLabel()), button -> openExperience())
+				.dimensions(left, 368, 194, 20).build());
 		addDrawableChild(ButtonWidget.builder(Text.literal("保存设置"), button -> save())
-				.dimensions(left, 324, 126, 20).build());
+				.dimensions(left, 398, 126, 20).build());
 		addDrawableChild(ButtonWidget.builder(Text.literal("返回"), button -> returnToParent())
-				.dimensions(left + 136, 324, 58, 20).build());
+				.dimensions(left + 136, 398, 58, 20).build());
+	}
+
+	private String experienceButtonLabel() {
+		return document.hasExperienceConfig() ? "经验设置… (已启用)" : "配置经验… (未启用)";
+	}
+
+	private void openExperience() {
+		if (document.hasExchangeConfig() && !document.hasExperienceConfig()) {
+			parent.setStatus("此分类已有 exchange.json；Pufferfish 的经验与兑换配置不能同时启用");
+			return;
+		}
+		if (applyCategoryProperties() && client != null) {
+			client.setScreen(new ExperiencePropertiesScreen(document, this));
+		}
+	}
+
+	private String positionLabel(String position) {
+		return switch (position) {
+			case "tile" -> "平铺";
+			case "fill" -> "覆盖";
+			case "fill_width" -> "填充宽度";
+			case "fill_height" -> "填充高度";
+			default -> "原始尺寸";
+		};
 	}
 
 	private interface BooleanSetter {
@@ -84,20 +143,32 @@ public final class CategoryPropertiesScreen extends Screen {
 	}
 
 	private void save() {
+		if (applyCategoryProperties()) {
+			returnToParent();
+		}
+	}
+
+	private boolean applyCategoryProperties() {
 		try {
 			var points = Integer.parseInt(pointsField.getText());
-			if (points < 0) {
-				throw new NumberFormatException("negative");
+			var backgroundWidth = Integer.parseInt(backgroundWidthField.getText());
+			var backgroundHeight = Integer.parseInt(backgroundHeightField.getText());
+			if (points < 0 || backgroundWidth <= 0 || backgroundHeight <= 0) {
+				throw new NumberFormatException("out of range");
 			}
 			if (!pointLimitField.getText().isBlank() && Integer.parseInt(pointLimitField.getText()) < 0) {
-				throw new NumberFormatException("negative");
+				throw new NumberFormatException("negative limit");
 			}
 			document.setCategoryProperties(
 					titleField.getText(),
 					descriptionField.getText(),
 					iconType,
 					iconField.getText(),
+					customBackground,
 					backgroundField.getText(),
+					backgroundPosition,
+					backgroundWidth,
+					backgroundHeight,
 					points,
 					unlockedByDefault,
 					exclusiveRoot,
@@ -105,30 +176,34 @@ public final class CategoryPropertiesScreen extends Screen {
 					eraseOnDeath
 			);
 			parent.setStatus("已更新分类设置");
-			returnToParent();
+			return true;
 		} catch (NumberFormatException exception) {
-			parent.setStatus("点数必须为非负整数；上限可留空表示不限制");
+			parent.setStatus("点数及背景尺寸需为有效整数；纹理尺寸需大于 0");
+			return false;
 		}
 	}
 
 	private void returnToParent() {
 		if (client != null) {
-			client.setScreen(parent);
+			client.setScreen(returnScreen);
 		}
 	}
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
 		renderBackground(context);
-		context.fill(width / 2 - 142, 30, width / 2 + 142, 354, 0xff202630);
+		context.fill(width / 2 - 142, 30, width / 2 + 142, 432, 0xff202630);
 		context.drawCenteredTextWithShadow(textRenderer, Text.literal("分类设置："
 				+ document.getNamespace() + ":" + document.getCategoryId()), width / 2, 36, 0xffffffff);
-		label(context, "标题", 59);
-		label(context, "说明", 85);
-		label(context, "图标 ID", 111);
-		label(context, "背景纹理 ID", 163);
-		label(context, "起始点数", 189);
-		label(context, "点数上限", 215);
+		label(context, "标题", 57);
+		label(context, "说明", 83);
+		label(context, "分类图标 ID", 109);
+		label(context, "背景纹理 ID", 161);
+		context.drawTextWithShadow(textRenderer, Text.literal("宽"), width / 2 - 22, 201, 0xffe2e6ea);
+		context.drawTextWithShadow(textRenderer, Text.literal("高"), width / 2 + 56, 201, 0xffe2e6ea);
+		label(context, "起始点数", 243);
+		label(context, "点数上限", 269);
+		context.drawTextWithShadow(textRenderer, Text.literal("experience.json 可设置等级曲线、上限、来源和死亡重置"), width / 2 - 130, 428, 0xffaeb7c2);
 		super.render(context, mouseX, mouseY, delta);
 	}
 

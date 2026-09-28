@@ -133,10 +133,114 @@ public final class EditorDocument {
 		return optionalFiles;
 	}
 
+	public boolean hasExperienceConfig() {
+		return optionalFiles.has("experience.json") && optionalFiles.get("experience.json").isJsonObject();
+	}
+
+	public boolean hasExchangeConfig() {
+		return optionalFiles.has("exchange.json") && optionalFiles.get("exchange.json").isJsonObject();
+	}
+
+	/** Returns an editable copy of experience.json, initialized with a valid curve and no sources when absent. */
+	public JsonObject getExperienceConfig() {
+		if (hasExperienceConfig()) {
+			return optionalFiles.getAsJsonObject("experience.json").deepCopy();
+		}
+		var result = new JsonObject();
+		var perLevel = new JsonObject();
+		perLevel.addProperty("type", "expression");
+		var data = new JsonObject();
+		data.addProperty("expression", "level + 10");
+		perLevel.add("data", data);
+		result.add("experience_per_level", perLevel);
+		result.add("sources", new JsonArray());
+		return result;
+	}
+
+	public void setExperienceConfig(JsonObject experience) {
+		optionalFiles.add("experience.json", experience.deepCopy());
+	}
+
 	public List<String> getSkillIds() {
 		var ids = new ArrayList<>(skills.keySet());
 		ids.sort(Comparator.naturalOrder());
 		return ids;
+	}
+
+	/** Returns each reusable skill definition once, including definitions not placed on the canvas yet. */
+	public List<String> getDefinitionIds() {
+		var ids = new ArrayList<>(definitions.keySet());
+		ids.sort(Comparator.naturalOrder());
+		return ids;
+	}
+
+	public int getDefinitionUseCount(String definitionId) {
+		var count = 0;
+		for (var skillId : getSkillIds()) {
+			if (getSkillDefinitionId(skillId).equals(definitionId)) {
+				count++;
+			}
+		}
+		return count;
+	}
+
+	/** Removes a reusable definition and every placed instance that refers to it. */
+	public int removeDefinition(String definitionId) {
+		if (!definitions.has(definitionId)) {
+			throw new IllegalArgumentException("技能定义不存在：" + definitionId);
+		}
+		var instances = new ArrayList<String>();
+		for (var entry : skills.entrySet()) {
+			if (!entry.getValue().isJsonObject()) {
+				continue;
+			}
+			var skill = entry.getValue().getAsJsonObject();
+			if (definitionId.equals(stringAt(skill, "definition", entry.getKey()))) {
+				instances.add(entry.getKey());
+			}
+		}
+		for (var skillId : instances) {
+			removeSkill(skillId);
+		}
+		definitions.remove(definitionId);
+		return instances.size();
+	}
+
+	/** Renames one shared definition and updates every placed skill that refers to it. */
+	public String renameDefinition(String oldId, String requestedId) {
+		if (!definitions.has(oldId)) {
+			throw new IllegalArgumentException("技能定义不存在：" + oldId);
+		}
+		if (requestedId == null || requestedId.isBlank()) {
+			throw new IllegalArgumentException("技能定义 ID 不能为空");
+		}
+		if (oldId.equals(requestedId.trim())) {
+			return oldId;
+		}
+		var newId = normalizeNewId(requestedId);
+		if (!oldId.equals(newId) && definitions.has(newId)) {
+			throw new IllegalArgumentException("技能定义 ID 已存在：" + newId);
+		}
+		if (oldId.equals(newId)) {
+			return oldId;
+		}
+		var renamedDefinitions = new JsonObject();
+		for (var entry : definitions.entrySet()) {
+			renamedDefinitions.add(entry.getKey().equals(oldId) ? newId : entry.getKey(), entry.getValue());
+		}
+		definitions.entrySet().clear();
+		for (var entry : renamedDefinitions.entrySet()) {
+			definitions.add(entry.getKey(), entry.getValue());
+		}
+		for (var skillElement : skills.entrySet()) {
+			if (skillElement.getValue().isJsonObject()) {
+				var skill = skillElement.getValue().getAsJsonObject();
+				if (oldId.equals(stringAt(skill, "definition", ""))) {
+					skill.addProperty("definition", newId);
+				}
+			}
+		}
+		return newId;
 	}
 
 	public int getSkillX(String id) {
@@ -170,6 +274,31 @@ public final class EditorDocument {
 		skill.addProperty("y", y);
 	}
 
+	/** Adds a reusable skill definition to the library without placing a canvas instance. */
+	public String addDefinition(String requestedId, String title) {
+		var id = normalizeNewId(requestedId);
+		var suffix = 2;
+		var baseId = id;
+		while (definitions.has(id) || skills.has(id)) {
+			id = baseId + "_" + suffix++;
+		}
+
+		var definition = new JsonObject();
+		definition.addProperty("title", title);
+		definition.addProperty("description", "");
+		var icon = new JsonObject();
+		icon.addProperty("type", "item");
+		var iconData = new JsonObject();
+		iconData.addProperty("item", "minecraft:book");
+		icon.add("data", iconData);
+		definition.add("icon", icon);
+		definition.add("frame", advancementFrame("task"));
+		definition.addProperty("cost", 1);
+		definition.add("rewards", new JsonArray());
+		definitions.add(id, definition);
+		return id;
+	}
+
 	public String addSkill(String requestedId, String title, int x, int y) {
 		var id = normalizeNewId(requestedId);
 		var suffix = 2;
@@ -187,7 +316,7 @@ public final class EditorDocument {
 		iconData.addProperty("item", "minecraft:book");
 		icon.add("data", iconData);
 		definition.add("icon", icon);
-		definition.addProperty("frame", "task");
+		definition.add("frame", advancementFrame("task"));
 		definition.addProperty("cost", 1);
 		definition.add("rewards", new JsonArray());
 		definitions.add(id, definition);
@@ -200,20 +329,104 @@ public final class EditorDocument {
 		return id;
 	}
 
-	public void duplicateSkill(String sourceId, int x, int y) {
-		if (!skills.has(sourceId)) {
-			return;
+	/** Places another instance of an existing definition with a fresh, unique skill ID. */
+	public String addSkillInstance(String definitionId, int x, int y) {
+		if (!definitions.has(definitionId)) {
+			return null;
 		}
+		var id = uniqueSkillId(definitionId);
+		var skill = new JsonObject();
+		skill.addProperty("x", x);
+		skill.addProperty("y", y);
+		skill.addProperty("definition", definitionId);
+		skills.add(id, skill);
+		return id;
+	}
+
+	/** Copies a placed skill instance while reusing its shared definition. */
+	public String duplicateSkill(String sourceId, int x, int y) {
 		var source = skills.getAsJsonObject(sourceId);
-		var definitionId = getSkillDefinitionId(sourceId);
-		var newId = addSkill(sourceId + "_copy", getSkillTitle(sourceId), x, y);
-		var oldDefinition = definitions.getAsJsonObject(definitionId);
-		if (oldDefinition != null) {
-			definitions.add(newId, oldDefinition.deepCopy());
+		if (source == null) {
+			return null;
 		}
-		skills.getAsJsonObject(newId).addProperty("definition", newId);
-		if (source.has("root") && source.get("root").getAsBoolean()) {
-			skills.getAsJsonObject(newId).addProperty("root", true);
+		var definitionId = getSkillDefinitionId(sourceId);
+		if (!definitions.has(definitionId)) {
+			return null;
+		}
+		var newId = uniqueSkillId(sourceId + "_copy");
+		var copy = source.deepCopy();
+		copy.addProperty("x", x);
+		copy.addProperty("y", y);
+		copy.addProperty("definition", definitionId);
+		skills.add(newId, copy);
+		return newId;
+	}
+
+	/** Renames a placed skill and rewrites every connection endpoint that references it. */
+	public String renameSkill(String oldId, String requestedId) {
+		if (!skills.has(oldId)) {
+			throw new IllegalArgumentException("技能不存在：" + oldId);
+		}
+		if (requestedId == null || requestedId.isBlank()) {
+			throw new IllegalArgumentException("技能 ID 不能为空");
+		}
+		if (oldId.equals(requestedId.trim())) {
+			return oldId;
+		}
+		var newId = normalizeNewId(requestedId);
+		if (!newId.equals(oldId) && skills.has(newId)) {
+			throw new IllegalArgumentException("技能 ID 已存在：" + newId);
+		}
+		if (newId.equals(oldId)) {
+			return oldId;
+		}
+		var renamedSkills = new JsonObject();
+		for (var entry : skills.entrySet()) {
+			renamedSkills.add(entry.getKey().equals(oldId) ? newId : entry.getKey(), entry.getValue());
+		}
+		skills.entrySet().clear();
+		for (var entry : renamedSkills.entrySet()) {
+			skills.add(entry.getKey(), entry.getValue());
+		}
+		rewriteConnectionReferences(oldId, newId);
+		return newId;
+	}
+
+	private String uniqueSkillId(String requestedId) {
+		var baseId = normalizeNewId(requestedId);
+		var id = baseId;
+		var suffix = 2;
+		while (skills.has(id)) {
+			id = baseId + "_" + suffix++;
+		}
+		return id;
+	}
+
+	private void rewriteConnectionReferences(String oldId, String newId) {
+		for (var groupName : List.of("normal", "exclusive")) {
+			var group = connections.getAsJsonObject(groupName);
+			if (group == null) {
+				continue;
+			}
+			for (var direction : List.of("bidirectional", "unidirectional")) {
+				var pairs = group.getAsJsonArray(direction);
+				if (pairs == null) {
+					continue;
+				}
+				for (var pairElement : pairs) {
+					if (!pairElement.isJsonArray()) {
+						continue;
+					}
+					var pair = pairElement.getAsJsonArray();
+					for (int i = 0; i < pair.size(); i++) {
+						var endpoint = pair.get(i);
+						if (endpoint.isJsonPrimitive() && endpoint.getAsJsonPrimitive().isString()
+								&& endpoint.getAsString().equals(oldId)) {
+							pair.set(i, new com.google.gson.JsonPrimitive(newId));
+						}
+					}
+				}
+			}
 		}
 	}
 
@@ -276,26 +489,40 @@ public final class EditorDocument {
 			String description,
 			String iconType,
 			String iconValue,
-			String background,
+			boolean customBackground,
+			String backgroundTexture,
+			String backgroundPosition,
+			int backgroundWidth,
+			int backgroundHeight,
 			int startingPoints,
 			boolean unlockedByDefault,
 			boolean exclusiveRoot,
 			String spentPointsLimit,
 			boolean eraseOnDeath
 	) {
-		category.addProperty("title", title);
+		setTextValue(category, "title", title);
 		if (description.isBlank()) {
 			category.remove("description");
 		} else {
-			category.addProperty("description", description);
+			setTextValue(category, "description", description);
 		}
-		var icon = new JsonObject();
-		icon.addProperty("type", iconType);
-		var data = new JsonObject();
-		data.addProperty(iconType.equals("effect") ? "effect" : iconType.equals("texture") ? "texture" : "item", iconValue);
-		icon.add("data", data);
-		category.add("icon", icon);
-		category.addProperty("background", background);
+		category.add("icon", updateIcon(category.has("icon") && category.get("icon").isJsonObject()
+				? category.getAsJsonObject("icon") : null, iconType, iconValue));
+		if (!customBackground) {
+			category.addProperty("background", backgroundTexture);
+		} else {
+			var background = category.has("background") && category.get("background").isJsonObject()
+					? category.getAsJsonObject("background").deepCopy() : new JsonObject();
+			background.addProperty("texture", backgroundTexture);
+			background.addProperty("width", backgroundWidth);
+			background.addProperty("height", backgroundHeight);
+			if (backgroundPosition.equals("none")) {
+				background.remove("position");
+			} else {
+				background.addProperty("position", backgroundPosition);
+			}
+			category.add("background", background);
+		}
 		category.addProperty("starting_points", startingPoints);
 		category.addProperty("unlocked_by_default", unlockedByDefault);
 		category.addProperty("exclusive_root", exclusiveRoot);
@@ -308,7 +535,43 @@ public final class EditorDocument {
 	}
 
 	public String getCategoryString(String field, String fallback) {
-		return stringAt(category, field, fallback);
+		if (!category.has(field)) {
+			return fallback;
+		}
+		var value = category.get(field);
+		return value.isJsonPrimitive() ? value.getAsString() : value.isJsonObject() || value.isJsonArray() ? value.toString() : fallback;
+	}
+
+	public boolean isCustomBackground() {
+		return category.has("background") && category.get("background").isJsonObject();
+	}
+
+	public String getCategoryBackgroundTexture(String fallback) {
+		var background = category.get("background");
+		if (background != null && background.isJsonObject()) {
+			return stringAt(background.getAsJsonObject(), "texture", fallback);
+		}
+		return background != null && background.isJsonPrimitive() ? background.getAsString() : fallback;
+	}
+
+	public String getCategoryBackgroundPosition() {
+		var background = category.get("background");
+		if (background == null || !background.isJsonObject()) {
+			return "tile";
+		}
+		return stringAt(background.getAsJsonObject(), "position", "none");
+	}
+
+	public int getCategoryBackgroundWidth() {
+		var background = category.get("background");
+		return background != null && background.isJsonObject()
+				? intAt(background.getAsJsonObject(), "width", 256) : 16;
+	}
+
+	public int getCategoryBackgroundHeight() {
+		var background = category.get("background");
+		return background != null && background.isJsonObject()
+				? intAt(background.getAsJsonObject(), "height", 256) : 16;
 	}
 
 	public int getCategoryInt(String field, int fallback) {
@@ -335,7 +598,7 @@ public final class EditorDocument {
 			return "minecraft:book";
 		}
 		var icon = category.getAsJsonObject("icon");
-		var data = icon.getAsJsonObject("data");
+		var data = icon.has("data") && icon.get("data").isJsonObject() ? icon.getAsJsonObject("data") : new JsonObject();
 		var type = stringAt(icon, "type", "item");
 		var key = type.equals("effect") ? "effect" : type.equals("texture") ? "texture" : "item";
 		return stringAt(data, key, "minecraft:book");
@@ -351,105 +614,279 @@ public final class EditorDocument {
 			String description,
 			String iconType,
 			String iconValue,
-			String frame,
+			JsonObject frame,
+			float size,
 			int cost,
 			int requiredSkills,
 			int requiredPoints,
-			String unlockCommand,
-			String lockCommand
+			int requiredSpentPoints,
+			int requiredExclusions
 	) {
-		var definitionId = getSkillDefinitionId(skillId);
+		setDefinitionPropertiesById(getSkillDefinitionId(skillId), title, description, iconType, iconValue, frame,
+				size, cost, requiredSkills, requiredPoints, requiredSpentPoints, requiredExclusions);
+	}
+
+	public void setDefinitionPropertiesById(
+			String definitionId,
+			String title,
+			String description,
+			String iconType,
+			String iconValue,
+			JsonObject frame,
+			float size,
+			int cost,
+			int requiredSkills,
+			int requiredPoints,
+			int requiredSpentPoints,
+			int requiredExclusions
+	) {
 		var definition = definitions.getAsJsonObject(definitionId);
 		if (definition == null) {
 			return;
 		}
-		definition.addProperty("title", title);
-		definition.addProperty("description", description);
-		var icon = new JsonObject();
-		icon.addProperty("type", iconType);
-		var data = new JsonObject();
-		data.addProperty(iconType.equals("effect") ? "effect" : iconType.equals("texture") ? "texture" : "item", iconValue);
-		icon.add("data", data);
-		definition.add("icon", icon);
-		definition.addProperty("frame", frame);
+		setTextValue(definition, "title", title);
+		if (description.isBlank()) {
+			definition.remove("description");
+		} else {
+			setTextValue(definition, "description", description);
+		}
+		definition.add("icon", updateIcon(definition.has("icon") && definition.get("icon").isJsonObject()
+				? definition.getAsJsonObject("icon") : null, iconType, iconValue));
+		definition.add("frame", frame.deepCopy());
+		if (Math.abs(size - 1f) < 0.0001f) {
+			definition.remove("size");
+		} else {
+			definition.addProperty("size", size);
+		}
 		definition.addProperty("cost", cost);
 		definition.addProperty("required_skills", requiredSkills);
 		definition.addProperty("required_points", requiredPoints);
-		var oldRewards = definition.has("rewards") && definition.get("rewards").isJsonArray()
-				? definition.getAsJsonArray("rewards") : new JsonArray();
-		var rewards = new JsonArray();
-		var hasCommands = !unlockCommand.isBlank() || !lockCommand.isBlank();
-		var updatedCommandReward = false;
-		for (var oldRewardElement : oldRewards) {
-			if (!oldRewardElement.isJsonObject()) {
-				rewards.add(oldRewardElement.deepCopy());
-				continue;
-			}
-			var oldReward = oldRewardElement.getAsJsonObject();
-			var isCommandReward = oldReward.has("type") && oldReward.get("type").isJsonPrimitive()
-					&& oldReward.get("type").getAsString().equals("puffish_skills:command");
-			if (!isCommandReward) {
-				rewards.add(oldReward.deepCopy());
-			} else if (hasCommands) {
-				var reward = oldReward.deepCopy();
-				var rewardData = reward.has("data") && reward.get("data").isJsonObject()
-						? reward.getAsJsonObject("data") : new JsonObject();
-				if (unlockCommand.isBlank()) {
-					rewardData.remove("unlock_command");
-				} else {
-					rewardData.addProperty("unlock_command", unlockCommand);
+		setOptionalInt(definition, "required_spent_points", requiredSpentPoints);
+		setOptionalInt(definition, "required_exclusions", requiredExclusions);
+	}
+
+	private static void setOptionalInt(JsonObject object, String field, int value) {
+		if (value == 0) {
+			object.remove(field);
+		} else {
+			object.addProperty(field, value);
+		}
+	}
+
+	private static void setTextValue(JsonObject object, String field, String value) {
+		var trimmed = value.trim();
+		if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+			try {
+				var parsed = JsonParser.parseString(trimmed);
+				if (parsed.isJsonObject() || parsed.isJsonArray()) {
+					object.add(field, parsed);
+					return;
 				}
-				if (lockCommand.isBlank()) {
-					rewardData.remove("lock_command");
-				} else {
-					rewardData.addProperty("lock_command", lockCommand);
-				}
-				reward.add("data", rewardData);
-				rewards.add(reward);
-				updatedCommandReward = true;
+			} catch (RuntimeException ignored) {
+				// Incomplete JSON is temporarily treated as literal text.
 			}
 		}
-		if (hasCommands && !updatedCommandReward) {
-			var reward = new JsonObject();
-			reward.addProperty("type", "puffish_skills:command");
-			var rewardData = new JsonObject();
-			if (!unlockCommand.isBlank()) {
-				rewardData.addProperty("unlock_command", unlockCommand);
-			}
-			if (!lockCommand.isBlank()) {
-				rewardData.addProperty("lock_command", lockCommand);
-			}
-			reward.add("data", rewardData);
-			rewards.add(reward);
-		}
-		definition.add("rewards", rewards);
+		object.addProperty(field, value);
+	}
+
+	private static JsonObject updateIcon(JsonObject oldIcon, String iconType, String iconValue) {
+		var icon = oldIcon == null ? new JsonObject() : oldIcon.deepCopy();
+		icon.addProperty("type", iconType);
+		var data = icon.has("data") && icon.get("data").isJsonObject() ? icon.getAsJsonObject("data") : new JsonObject();
+		data.remove("item");
+		data.remove("effect");
+		data.remove("texture");
+		var key = iconType.equals("effect") ? "effect" : iconType.equals("texture") ? "texture" : "item";
+		data.addProperty(key, iconValue);
+		icon.add("data", data);
+		return icon;
 	}
 
 	public String getDefinitionString(String skillId, String field, String fallback) {
-		var definition = definitions.getAsJsonObject(getSkillDefinitionId(skillId));
-		return stringAt(definition, field, fallback);
+		return getDefinitionStringById(getSkillDefinitionId(skillId), field, fallback);
+	}
+
+	public String getDefinitionStringById(String definitionId, String field, String fallback) {
+		var definition = definitions.getAsJsonObject(definitionId);
+		if (definition == null || !definition.has(field)) {
+			return fallback;
+		}
+		var value = definition.get(field);
+		return value.isJsonPrimitive() ? value.getAsString() : value.isJsonObject() || value.isJsonArray() ? value.toString() : fallback;
 	}
 
 	public int getDefinitionInt(String skillId, String field, int fallback) {
-		var definition = definitions.getAsJsonObject(getSkillDefinitionId(skillId));
+		return getDefinitionIntById(getSkillDefinitionId(skillId), field, fallback);
+	}
+
+	public int getDefinitionIntById(String definitionId, String field, int fallback) {
+		var definition = definitions.getAsJsonObject(definitionId);
 		return intAt(definition, field, fallback);
 	}
 
+	public float getDefinitionFloat(String skillId, String field, float fallback) {
+		return getDefinitionFloatById(getSkillDefinitionId(skillId), field, fallback);
+	}
+
+	public float getDefinitionFloatById(String definitionId, String field, float fallback) {
+		var definition = definitions.getAsJsonObject(definitionId);
+		try {
+			return definition != null && definition.has(field) ? definition.get(field).getAsFloat() : fallback;
+		} catch (RuntimeException ignored) {
+			return fallback;
+		}
+	}
+
+	public JsonObject getFrame(String skillId) {
+		return getFrameByDefinitionId(getSkillDefinitionId(skillId));
+	}
+
+	public JsonObject getFrameByDefinitionId(String definitionId) {
+		var definition = definitions.getAsJsonObject(definitionId);
+		if (definition == null || !definition.has("frame")) {
+			return advancementFrame("task");
+		}
+		var frame = definition.get("frame");
+		if (frame.isJsonObject()) {
+			return frame.getAsJsonObject().deepCopy();
+		}
+		if (frame.isJsonPrimitive()) {
+			return advancementFrame(frame.getAsString());
+		}
+		return advancementFrame("task");
+	}
+
+	public void setFrame(String skillId, JsonObject frame) {
+		setFrameByDefinitionId(getSkillDefinitionId(skillId), frame);
+	}
+
+	public void setFrameByDefinitionId(String definitionId, JsonObject frame) {
+		var definition = definitions.getAsJsonObject(definitionId);
+		if (definition != null) {
+			definition.add("frame", frame.deepCopy());
+		}
+	}
+
+	public static JsonObject advancementFrame(String frameName) {
+		var frame = new JsonObject();
+		frame.addProperty("type", "advancement");
+		var data = new JsonObject();
+		data.addProperty("frame", frameName);
+		frame.add("data", data);
+		return frame;
+	}
+
+	public List<JsonObject> getRewards(String skillId) {
+		return getRewardsByDefinitionId(getSkillDefinitionId(skillId));
+	}
+
+	public List<JsonObject> getRewardsByDefinitionId(String definitionId) {
+		var result = new ArrayList<JsonObject>();
+		var definition = definitions.getAsJsonObject(definitionId);
+		if (definition == null || !definition.has("rewards") || !definition.get("rewards").isJsonArray()) {
+			return result;
+		}
+		for (var element : definition.getAsJsonArray("rewards")) {
+			result.add(element.isJsonObject() ? element.getAsJsonObject().deepCopy() : new JsonObject());
+		}
+		return result;
+	}
+
+	public void setReward(String skillId, int index, JsonObject reward) {
+		setRewardByDefinitionId(getSkillDefinitionId(skillId), index, reward);
+	}
+
+	public void setRewardByDefinitionId(String definitionId, int index, JsonObject reward) {
+		var definition = definitions.getAsJsonObject(definitionId);
+		if (definition == null) {
+			return;
+		}
+		var rewards = definition.has("rewards") && definition.get("rewards").isJsonArray()
+				? definition.getAsJsonArray("rewards") : new JsonArray();
+			if (index < 0 || index >= rewards.size()) {
+				return;
+			}
+		rewards.set(index, reward.deepCopy());
+		definition.add("rewards", rewards);
+	}
+
+	public void addReward(String skillId, JsonObject reward) {
+		addRewardByDefinitionId(getSkillDefinitionId(skillId), reward);
+	}
+
+	public void addRewardByDefinitionId(String definitionId, JsonObject reward) {
+		var definition = definitions.getAsJsonObject(definitionId);
+		if (definition == null) {
+			return;
+		}
+		var rewards = definition.has("rewards") && definition.get("rewards").isJsonArray()
+				? definition.getAsJsonArray("rewards") : new JsonArray();
+		rewards.add(reward.deepCopy());
+		definition.add("rewards", rewards);
+	}
+
+	public void removeReward(String skillId, int index) {
+		removeRewardByDefinitionId(getSkillDefinitionId(skillId), index);
+	}
+
+	public void removeRewardByDefinitionId(String definitionId, int index) {
+		var definition = definitions.getAsJsonObject(definitionId);
+		if (definition == null || !definition.has("rewards") || !definition.get("rewards").isJsonArray()) {
+			return;
+		}
+		var rewards = definition.getAsJsonArray("rewards");
+		if (index >= 0 && index < rewards.size()) {
+			rewards.remove(index);
+		}
+	}
+
+	public void moveReward(String skillId, int from, int to) {
+		moveRewardByDefinitionId(getSkillDefinitionId(skillId), from, to);
+	}
+
+	public void moveRewardByDefinitionId(String definitionId, int from, int to) {
+		var definition = definitions.getAsJsonObject(definitionId);
+		if (definition == null || !definition.has("rewards") || !definition.get("rewards").isJsonArray()) {
+			return;
+		}
+		var rewards = definition.getAsJsonArray("rewards");
+		if (from < 0 || from >= rewards.size() || to < 0 || to >= rewards.size() || from == to) {
+			return;
+		}
+		var orderedElements = new ArrayList<JsonElement>();
+		for (var element : rewards) {
+			orderedElements.add(element.deepCopy());
+		}
+		var moved = orderedElements.remove(from);
+		orderedElements.add(to, moved);
+		var reordered = new JsonArray();
+		orderedElements.forEach(reordered::add);
+		definition.add("rewards", reordered);
+	}
+
 	public String getIconType(String skillId) {
-		var definition = definitions.getAsJsonObject(getSkillDefinitionId(skillId));
-		if (definition == null || !definition.has("icon")) {
+		return getIconTypeByDefinitionId(getSkillDefinitionId(skillId));
+	}
+
+	public String getIconTypeByDefinitionId(String definitionId) {
+		var definition = definitions.getAsJsonObject(definitionId);
+		if (definition == null || !definition.has("icon") || !definition.get("icon").isJsonObject()) {
 			return "item";
 		}
 		return stringAt(definition.getAsJsonObject("icon"), "type", "item");
 	}
 
 	public String getIconValue(String skillId) {
-		var definition = definitions.getAsJsonObject(getSkillDefinitionId(skillId));
-		if (definition == null || !definition.has("icon")) {
+		return getIconValueByDefinitionId(getSkillDefinitionId(skillId));
+	}
+
+	public String getIconValueByDefinitionId(String definitionId) {
+		var definition = definitions.getAsJsonObject(definitionId);
+		if (definition == null || !definition.has("icon") || !definition.get("icon").isJsonObject()) {
 			return "minecraft:book";
 		}
 		var icon = definition.getAsJsonObject("icon");
-		var data = icon.getAsJsonObject("data");
+		var data = icon.has("data") && icon.get("data").isJsonObject() ? icon.getAsJsonObject("data") : new JsonObject();
 		var type = stringAt(icon, "type", "item");
 		var key = type.equals("effect") ? "effect" : type.equals("texture") ? "texture" : "item";
 		return stringAt(data, key, "minecraft:book");
@@ -570,14 +1007,93 @@ public final class EditorDocument {
 
 	public List<String> validate() {
 		var problems = new ArrayList<String>();
-		if (!category.has("title") || !category.get("title").isJsonPrimitive()) {
+		if (!category.has("title") || !(category.get("title").isJsonPrimitive()
+				|| category.get("title").isJsonObject() || category.get("title").isJsonArray())) {
 			problems.add("分类缺少标题");
 		}
 		if (!category.has("icon") || !category.get("icon").isJsonObject()) {
 			problems.add("分类缺少图标配置");
 		}
-		if (!category.has("background") || !category.get("background").isJsonPrimitive()) {
+		if (!category.has("background") || !(category.get("background").isJsonPrimitive() || category.get("background").isJsonObject())) {
 			problems.add("分类缺少背景配置");
+		} else if (category.get("background").isJsonPrimitive() && !category.getAsJsonPrimitive("background").isString()) {
+			problems.add("原版平铺背景必须是纹理 ID 字符串");
+		} else if (category.get("background").isJsonObject()) {
+			var background = category.getAsJsonObject("background");
+			if (!hasText(background, "texture") || !isInteger(background, "width") || !isInteger(background, "height")
+					|| intAt(background, "width", 0) <= 0 || intAt(background, "height", 0) <= 0) {
+				problems.add("自定义背景需要有效的纹理 ID、宽度和高度");
+			}
+			if (background.has("position") && !List.of("tile", "fill", "fill_width", "fill_height").contains(stringAt(background, "position", ""))) {
+				problems.add("自定义背景定位方式无效");
+			}
+		}
+		for (var entry : definitions.entrySet()) {
+			if (!entry.getValue().isJsonObject()) {
+				problems.add("技能定义 " + entry.getKey() + " 不是对象");
+				continue;
+			}
+			var definition = entry.getValue().getAsJsonObject();
+			if (definition.has("size") && !isNumeric(definition, "size")) {
+				problems.add("技能定义 " + entry.getKey() + " 的 size 必须是有限数值");
+			}
+			if (definition.has("frame")) {
+				var frame = definition.get("frame");
+				if (frame.isJsonPrimitive()) {
+					if (!List.of("task", "goal", "challenge").contains(frame.getAsString())) {
+						problems.add("技能定义 " + entry.getKey() + " 的 advancement 边框类型无效");
+					}
+				} else if (frame.isJsonObject()) {
+					var frameObject = frame.getAsJsonObject();
+					var type = stringAt(frameObject, "type", "");
+					var data = frameObject.has("data") && frameObject.get("data").isJsonObject()
+							? frameObject.getAsJsonObject("data") : new JsonObject();
+					if (type.equals("advancement") && !List.of("task", "goal", "challenge").contains(stringAt(data, "frame", ""))) {
+						problems.add("技能定义 " + entry.getKey() + " 的 advancement 边框类型无效");
+					} else if (type.equals("texture") && (!hasText(data, "available") || !hasText(data, "unlocked"))) {
+						problems.add("技能定义 " + entry.getKey() + " 的自定义边框缺少 available 或 unlocked 纹理");
+					} else if (!type.equals("advancement") && !type.equals("texture")) {
+						problems.add("技能定义 " + entry.getKey() + " 的边框类型无效");
+					}
+				} else {
+					problems.add("技能定义 " + entry.getKey() + " 的边框配置格式无效");
+				}
+			}
+			if (definition.has("rewards") && definition.get("rewards").isJsonArray()) {
+				var rewardIndex = 0;
+				for (var rewardElement : definition.getAsJsonArray("rewards")) {
+					rewardIndex++;
+					if (!rewardElement.isJsonObject()) {
+						problems.add("技能定义 " + entry.getKey() + " 的第 " + rewardIndex + " 个奖励不是对象");
+						continue;
+					}
+					var reward = rewardElement.getAsJsonObject();
+					if (reward.has("required") && (!reward.get("required").isJsonPrimitive()
+							|| !reward.getAsJsonPrimitive("required").isBoolean())) {
+						problems.add("技能定义 " + entry.getKey() + " 的第 " + rewardIndex + " 个奖励 required 必须为布尔值");
+					}
+					var type = stringAt(reward, "type", "");
+					if (type.isBlank()) {
+						problems.add("技能定义 " + entry.getKey() + " 的第 " + rewardIndex + " 个奖励缺少 type");
+						continue;
+					}
+					var data = reward.has("data") && reward.get("data").isJsonObject() ? reward.getAsJsonObject("data") : new JsonObject();
+					var valid = switch (type) {
+						case "puffish_skills:attribute" -> hasText(data, "attribute") && isNumeric(data, "value")
+								&& List.of("addition", "multiply_base", "multiply_total").contains(stringAt(data, "operation", ""));
+						case "puffish_skills:command" -> hasText(data, "command") || hasText(data, "unlock_command") || hasText(data, "lock_command");
+						case "puffish_skills:points" -> hasText(data, "category") && isInteger(data, "points");
+						case "puffish_skills:scoreboard" -> hasText(data, "objective");
+						case "puffish_skills:tag" -> hasText(data, "tag");
+						default -> true;
+					};
+					if (!valid) {
+						problems.add("技能定义 " + entry.getKey() + " 的第 " + rewardIndex + " 个奖励数据不完整");
+					}
+				}
+			} else if (definition.has("rewards")) {
+				problems.add("技能定义 " + entry.getKey() + " 的 rewards 必须是数组");
+			}
 		}
 		for (var entry : skills.entrySet()) {
 			if (!entry.getValue().isJsonObject()) {
@@ -620,6 +1136,26 @@ public final class EditorDocument {
 			return object != null && object.has(key) ? object.get(key).getAsInt() : fallback;
 		} catch (RuntimeException ignored) {
 			return fallback;
+		}
+	}
+
+	private static boolean hasText(JsonObject object, String key) {
+		return object.has(key) && object.get(key).isJsonPrimitive() && !object.get(key).getAsString().isBlank();
+	}
+
+	private static boolean isNumeric(JsonObject object, String key) {
+		try {
+			return object.has(key) && Float.isFinite(object.get(key).getAsFloat());
+		} catch (RuntimeException ignored) {
+			return false;
+		}
+	}
+
+	private static boolean isInteger(JsonObject object, String key) {
+		try {
+			return object.has(key) && object.get(key).getAsInt() == object.get(key).getAsDouble();
+		} catch (RuntimeException ignored) {
+			return false;
 		}
 	}
 

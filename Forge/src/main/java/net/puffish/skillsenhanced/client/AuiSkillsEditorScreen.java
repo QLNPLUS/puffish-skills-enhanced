@@ -1,0 +1,259 @@
+package net.puffish.skillsenhanced.client;
+
+import com.sighs.apricityui.event.Event;
+import com.sighs.apricityui.event.MouseEvent;
+import com.sighs.apricityui.init.Document;
+import com.sighs.apricityui.init.Element;
+import com.sighs.apricityui.screen.ApricityScreen;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.puffish.skillsenhanced.editor.EditorDocument;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.function.Consumer;
+
+/** AUI chrome around the existing Minecraft-native skill graph renderer and editor actions. */
+public final class AuiSkillsEditorScreen extends ApricityScreen {
+	private final EditorDocument document;
+	private final Consumer<EditorDocument> saveHandler;
+	private final SkillsEditorScreen canvas;
+	private boolean graphInputCaptured;
+	private Document boundDocument;
+	private String lastStatus;
+	private String lastZoom;
+	private String lastTitle;
+	private String lastConnectionMode;
+	private String lastConnectionType;
+	private String lastConnectionDirection;
+	private String lastPreview;
+
+	public AuiSkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler) {
+		super("screens/skills_editor.html");
+		this.document = document;
+		this.saveHandler = saveHandler;
+		this.canvas = new SkillsEditorScreen(document, saveHandler, true);
+	}
+
+	@Override
+	protected void init() {
+		super.init();
+		graphInputCaptured = false;
+		canvas.prepareExternalScreen(MinecraftClient.getInstance(), width, height, this);
+		var page = getLinkedDocument();
+		if (page == null) {
+			MinecraftClient.getInstance().setScreen(new SkillsEditorScreen(document, saveHandler));
+			return;
+		}
+		populatePage(page);
+		bindPageEvents(page);
+	}
+
+	@Override
+	public void resize(MinecraftClient client, int width, int height) {
+		super.resize(client, width, height);
+		canvas.prepareExternalScreen(client, width, height, this);
+		var page = getLinkedDocument();
+		if (page != null) {
+			populatePage(page);
+			bindPageEvents(page);
+		}
+	}
+
+	@Override
+	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+		context.fill(0, 0, width, height, 0xff202428);
+		context.draw();
+		super.render(context, mouseX, mouseY, delta);
+		canvas.renderCanvas(context, mouseX, mouseY);
+		canvas.renderExternalPaletteIcons(context, mouseX, mouseY);
+		canvas.renderExternalOverlays(context, mouseX, mouseY);
+		refreshLabels(getLinkedDocument());
+	}
+
+	private void populatePage(Document page) {
+		var title = page.getElementById("editor-title");
+		if (title != null) {
+			title.setTextContent(canvas.getEditorTitle());
+		}
+		populateDefinitionRows(page);
+		refreshLabels(page);
+	}
+
+	private void bindPageEvents(Document page) {
+		if (boundDocument == page) {
+			return;
+		}
+		boundDocument = page;
+		lastStatus = null;
+		lastZoom = null;
+		lastTitle = null;
+		lastConnectionMode = null;
+		lastConnectionType = null;
+		lastConnectionDirection = null;
+		lastPreview = null;
+		page.addEventListener("mousedown", this::onMouseDown);
+		page.addEventListener("mousemove", this::onMouseMove);
+		page.addEventListener("mouseup", this::onMouseUp);
+		page.addEventListener("wheel", this::onWheel);
+		page.addEventListener("contextmenu", Event::preventDefault);
+	}
+
+	private void handleAction(Element actionElement) {
+		var action = actionElement.getAttribute("data-action");
+		switch (action) {
+			case "create-skill" -> {
+				canvas.createSkill();
+				populatePage(getLinkedDocument());
+			}
+			case "category" -> canvas.openCategoryProperties();
+			case "connections" -> canvas.toggleConnectionMode();
+			case "exclusive" -> canvas.toggleExclusiveConnection();
+			case "direction" -> canvas.toggleBidirectional();
+			case "preview" -> canvas.cyclePreviewState();
+			case "save" -> canvas.saveFromExternalUi();
+			case "close" -> close();
+			case "edit-definition" -> canvas.editDefinition(actionElement.getAttribute("data-definition"));
+			default -> { }
+		}
+		refreshLabels(getLinkedDocument());
+	}
+
+	private void onMouseDown(Event event) {
+		if (!(event instanceof MouseEvent mouse)) {
+			return;
+		}
+		var actionElement = closestAttribute(event.target, "data-action");
+		if (actionElement != null) {
+			if (mouse.button == GLFW.GLFW_MOUSE_BUTTON_1) {
+				event.preventDefault();
+				handleAction(actionElement);
+			}
+			return;
+		}
+		var x = mouse.clientX;
+		var y = mouse.clientY;
+		if (!insideEditorInput(x, y)) {
+			return;
+		}
+		graphInputCaptured = canvas.mouseClicked(x, y, mouse.button);
+	}
+
+	private void onMouseMove(Event event) {
+		if (!(event instanceof MouseEvent mouse) || !graphInputCaptured) {
+			return;
+		}
+		canvas.mouseDragged(mouse.clientX, mouse.clientY, 0, mouse.movementX, mouse.movementY);
+	}
+
+	private void onMouseUp(Event event) {
+		if (!(event instanceof MouseEvent mouse) || !graphInputCaptured) {
+			return;
+		}
+		canvas.mouseReleased(mouse.clientX, mouse.clientY, mouse.button);
+		graphInputCaptured = false;
+		populatePage(getLinkedDocument());
+	}
+
+	private void onWheel(Event event) {
+		if (!(event instanceof MouseEvent mouse) || !insideEditorInput(mouse.clientX, mouse.clientY)) {
+			return;
+		}
+		canvas.mouseScrolled(mouse.clientX, mouse.clientY, -Math.signum(mouse.deltaY));
+		refreshLabels(getLinkedDocument());
+		populateDefinitionRows(getLinkedDocument());
+	}
+
+	private void populateDefinitionRows(Document page) {
+		if (page == null) {
+			return;
+		}
+		var rows = page.getElementById("definition-list");
+		if (rows == null) {
+			return;
+		}
+		var html = new StringBuilder();
+		var ids = canvas.getVisibleDefinitionIds();
+		for (var definitionId : ids) {
+			var selected = canvas.isPaletteDefinitionSelected(definitionId) ? " selected" : "";
+			html.append("<div class=\"palette-row").append(selected).append("\" data-definition=\"")
+					.append(escapeHtml(definitionId)).append("\"><div class=\"palette-icon-space\"></div>")
+					.append("<div class=\"palette-labels\"><div class=\"palette-title\">")
+					.append(escapeHtml(document.getSkillTitle(definitionId)))
+					.append("</div><div class=\"palette-id\">").append(escapeHtml(definitionId)).append("</div></div>")
+					.append("<span class=\"palette-uses\">").append(document.getDefinitionUseCount(definitionId)).append("</span>")
+					.append("<button class=\"palette-edit\" type=\"button\" data-action=\"edit-definition\" data-definition=\"")
+					.append(escapeHtml(definitionId)).append("\">…</button></div>");
+		}
+		rows.setInnerHTML(html.toString());
+		var empty = page.getElementById("library-empty");
+		if (empty != null) {
+			empty.setInlineStyleProperty("display", ids.isEmpty() ? "block" : "none");
+		}
+		var count = page.getElementById("library-count");
+		if (count != null) {
+			count.setTextContent(Integer.toString(document.getDefinitionIds().size()));
+		}
+	}
+
+	private void refreshLabels(Document page) {
+		if (page == null) {
+			return;
+		}
+		setTextWhenChanged(page, "editor-title", canvas.getEditorTitle(), lastTitle);
+		lastTitle = canvas.getEditorTitle();
+		setTextWhenChanged(page, "status", canvas.getStatus(), lastStatus);
+		lastStatus = canvas.getStatus();
+		setTextWhenChanged(page, "zoom-label", canvas.getZoomLabel(), lastZoom);
+		lastZoom = canvas.getZoomLabel();
+		setTextWhenChanged(page, "connection-mode", canvas.getConnectionModeLabel(), lastConnectionMode);
+		lastConnectionMode = canvas.getConnectionModeLabel();
+		setTextWhenChanged(page, "connection-type", canvas.getConnectionTypeLabel(), lastConnectionType);
+		lastConnectionType = canvas.getConnectionTypeLabel();
+		setTextWhenChanged(page, "connection-direction", canvas.getConnectionDirectionLabel(), lastConnectionDirection);
+		lastConnectionDirection = canvas.getConnectionDirectionLabel();
+		var preview = "预览: " + canvas.getPreviewLabel();
+		setTextWhenChanged(page, "preview-state", preview, lastPreview);
+		lastPreview = preview;
+	}
+
+	private void setTextWhenChanged(Document page, String id, String text, String previous) {
+		if (!text.equals(previous)) {
+			setText(page, id, text);
+		}
+	}
+
+	private void setText(Document page, String id, String text) {
+		var element = page.getElementById(id);
+		if (element != null) {
+			element.setTextContent(text);
+		}
+	}
+
+	private boolean insideEditorInput(double x, double y) {
+		return x >= 164 && y >= 34 && y < height - 32
+				|| x >= 4 && x < 160 && y >= 58 && y < height - 32;
+	}
+
+	private Element closestAttribute(Object target, String attribute) {
+		if (!(target instanceof Element element)) {
+			return null;
+		}
+		var current = element;
+		while (current != null) {
+			if (current.hasAttribute(attribute)) {
+				return current;
+			}
+			current = current.parentElement;
+		}
+		return null;
+	}
+
+	private String escapeHtml(String value) {
+		return value.replace("&", "&amp;")
+				.replace("<", "&lt;")
+				.replace(">", "&gt;")
+				.replace("\"", "&quot;")
+				.replace("'", "&#39;");
+	}
+}

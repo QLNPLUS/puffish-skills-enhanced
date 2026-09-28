@@ -4,6 +4,7 @@ plugins {
 
 repositories {
 	maven(url = "https://maven.fabricmc.net/")
+	maven(url = "https://maven.sighs.cc/repository/maven-public/")
 	maven {
 		name = "CurseMaven"
 		url = uri("https://cursemaven.com")
@@ -26,7 +27,9 @@ dependencies {
 	mappings("net.fabricmc:yarn:${project.properties["yarn_mappings"]}:v2")
 	forge("net.minecraftforge:forge:${project.properties["minecraft_version"]}-${project.properties["forge_version"]}")
 	compileOnly("net.fabricmc:fabric-loader:0.15.11")
-	modRuntimeOnly("curse.maven:puffish-skills-835091:8941363")
+	modCompileOnly("com.sighs:ApricityUI-forge-1.20.1:1.2.5")
+	modRuntimeOnly("com.sighs:ApricityUI-forge-1.20.1:1.2.5")
+	modRuntimeOnly("curse.maven:puffish-skills-835091:8547668")
 	implementation(project(path = ":Common", configuration = "namedElements"))
 }
 

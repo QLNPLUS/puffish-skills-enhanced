@@ -12,5 +12,5 @@
 - For each propagation, state whether the change applies, does not apply for platform reasons, or needs adaptation. Cherry-pick API changes first, then resolve conflicts explicitly. Route bug fixes back through the primary branch.
 - Release tags use `v<version>-<loader>-<mcversion>`, for example `v0.1.0-forge-1.20.1`.
 - Use JDK 17 for this target. On this machine it is installed at `C:\Program Files\Java\jdk-17`.
-- The Forge development runtime uses Pufferfish's Skills `0.19.1` from CurseForge Maven file `8941363`; the release mod declares it as a required external dependency and does not bundle it.
+- The Forge development runtime uses Pufferfish's Skills `0.18.3` from CurseForge Maven file `8547668`; the release mod declares `0.18.3+` as a required external dependency and does not bundle it.
 - Recheck Forge networking, event registration, mod metadata, and Minecraft API names before adding a NeoForge or Fabric target; keep those platform differences in loader modules.

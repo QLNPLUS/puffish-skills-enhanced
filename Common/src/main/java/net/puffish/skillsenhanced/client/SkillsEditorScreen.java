@@ -1,22 +1,36 @@
 package net.puffish.skillsenhanced.client;
 
+import com.google.gson.JsonObject;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.puffish.skillsenhanced.editor.EditorDocument;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.function.Consumer;
+import java.lang.reflect.InvocationTargetException;
 
 /** In-game node canvas for editing a Pufferfish's Skills category. */
 public final class SkillsEditorScreen extends Screen {
-	private static final int NODE_SIZE = 34;
+	private static final Identifier WIDGETS_TEXTURE = Identifier.of("minecraft", "textures/gui/advancements/widgets.png");
+	private static final float DRAG_OVERLAY_Z = 200.0f;
+	private static final int SIDEBAR_WIDTH = 164;
+	private static final int SIDEBAR_LIST_TOP = 68;
+	private static final int SIDEBAR_ROW_HEIGHT = 40;
 	private static final int CANVAS_TOP = 34;
 	private static final int CANVAS_BOTTOM = 32;
+	private static final String[] PREVIEW_STATES = {"锁定", "可用", "可购买", "已解锁", "排斥"};
 
 	private final EditorDocument document;
 	private final Consumer<EditorDocument> saveHandler;
+	private final boolean externalChrome;
+	private Screen returnScreen;
 	private double panX;
 	private double panY;
 	private double scale = 1.0;
@@ -29,53 +43,184 @@ public final class SkillsEditorScreen extends Screen {
 	private boolean connectionMode;
 	private boolean exclusiveConnection;
 	private boolean bidirectional = true;
+	private int previewState = 1;
 	private String firstConnectionSkill;
-	private String status = "左键拖动技能；右键编辑属性";
+	private String status = "从左侧拖入技能；右键节点编辑属性";
+	private String hoveredSkill;
+	private int sidebarScroll;
+	private String selectedPaletteDefinition;
+	private String draggingPaletteDefinition;
+	private double paletteDragStartX;
+	private double paletteDragStartY;
+	private boolean paletteDragMoved;
 
 	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler) {
+		this(document, saveHandler, false);
+	}
+
+	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler, boolean externalChrome) {
 		super(Text.literal("技能树编辑器"));
 		this.document = document;
 		this.saveHandler = saveHandler;
+		this.externalChrome = externalChrome;
+		this.returnScreen = this;
 	}
 
 	@Override
 	protected void init() {
 		clearChildren();
+		if (externalChrome) {
+			return;
+		}
 		addDrawableChild(ButtonWidget.builder(Text.literal("新增技能"), button -> createSkill())
 				.dimensions(8, 7, 68, 20).build());
 		addDrawableChild(ButtonWidget.builder(Text.literal("分类设置"), button -> openScreen(new CategoryPropertiesScreen(document, this)))
 				.dimensions(80, 7, 72, 20).build());
+		var footerButtonTop = height - CANVAS_BOTTOM + 7;
 		addDrawableChild(ButtonWidget.builder(Text.literal(connectionMode ? "结束连线" : "连线"), button -> {
 			connectionMode = !connectionMode;
 			firstConnectionSkill = null;
-			status = connectionMode ? "依次点击两个技能创建连线" : "连线模式已关闭";
+			status = connectionMode ? "依次点击两个技能创建连线；右键连线可删除" : "连线模式已关闭";
 			init();
-		}).dimensions(158, 7, 58, 20).build());
+		}).dimensions(8, footerButtonTop, 58, 20).build());
 		addDrawableChild(ButtonWidget.builder(Text.literal(exclusiveConnection ? "排斥" : "普通"), button -> {
 			exclusiveConnection = !exclusiveConnection;
 			status = exclusiveConnection ? "新连线类型：排斥" : "新连线类型：普通";
 			init();
-		}).dimensions(222, 7, 46, 20).build());
+		}).dimensions(70, footerButtonTop, 46, 20).build());
 		addDrawableChild(ButtonWidget.builder(Text.literal(bidirectional ? "双向" : "单向"), button -> {
 			bidirectional = !bidirectional;
 			status = bidirectional ? "新连线方向：双向" : "新连线方向：单向";
 			init();
-		}).dimensions(274, 7, 46, 20).build());
+		}).dimensions(120, footerButtonTop, 46, 20).build());
+		addDrawableChild(ButtonWidget.builder(Text.literal("预览: " + PREVIEW_STATES[previewState]), button -> {
+			previewState = (previewState + 1) % PREVIEW_STATES.length;
+			button.setMessage(Text.literal("预览: " + PREVIEW_STATES[previewState]));
+		}).dimensions(170, footerButtonTop, 72, 20).build());
 		addDrawableChild(ButtonWidget.builder(Text.literal("保存并重载"), button -> save())
 				.dimensions(width - 144, 7, 88, 20).build());
 		addDrawableChild(ButtonWidget.builder(Text.literal("关闭"), button -> close())
 				.dimensions(width - 50, 7, 42, 20).build());
 	}
 
-	private void createSkill() {
-		var id = "skill_" + (document.getSkills().size() + 1);
-		var point = toWorld(width / 2.0, (CANVAS_TOP + height - CANVAS_BOTTOM) / 2.0);
-		var addedId = document.addSkill(id, "新技能", snap(point[0]), snap(point[1]));
-		status = "已创建 " + addedId + "；右键节点编辑属性";
+	public void createSkill() {
+		var id = "skill_" + (document.getDefinitionIds().size() + 1);
+		var addedId = document.addDefinition(id, "新技能");
+		selectedPaletteDefinition = addedId;
+		status = "已创建技能定义 " + addedId + "；从左侧拖入画布可创建实例";
 	}
 
 	public void setStatus(String status) {
 		this.status = status;
+	}
+
+	public void prepareExternalScreen(MinecraftClient client, int width, int height, Screen returnScreen) {
+		this.client = client;
+		this.textRenderer = client.textRenderer;
+		this.width = width;
+		this.height = height;
+		this.returnScreen = returnScreen == null ? this : returnScreen;
+	}
+
+	public String getStatus() {
+		return status;
+	}
+
+	public String getZoomLabel() {
+		return String.format("%.0f%%", scale * 100);
+	}
+
+	public String getConnectionModeLabel() {
+		return connectionMode ? "结束连线" : "连线";
+	}
+
+	public String getConnectionTypeLabel() {
+		return exclusiveConnection ? "排斥" : "普通";
+	}
+
+	public String getConnectionDirectionLabel() {
+		return bidirectional ? "双向" : "单向";
+	}
+
+	public String getPreviewLabel() {
+		return PREVIEW_STATES[previewState];
+	}
+
+	public boolean isPaletteDefinitionSelected(String definitionId) {
+		return definitionId.equals(selectedPaletteDefinition);
+	}
+
+	public java.util.List<String> getVisibleDefinitionIds() {
+		var ids = document.getDefinitionIds();
+		var visibleRows = Math.max(0, (height - CANVAS_BOTTOM - 8 - SIDEBAR_LIST_TOP) / SIDEBAR_ROW_HEIGHT);
+		var maxScroll = Math.max(0, ids.size() - visibleRows);
+		sidebarScroll = Math.max(0, Math.min(sidebarScroll, maxScroll));
+		var end = Math.min(ids.size(), sidebarScroll + visibleRows);
+		return ids.subList(Math.min(sidebarScroll, end), end);
+	}
+
+	public String getEditorTitle() {
+		return document.getTitle() + "  [" + document.getNamespace() + ":" + document.getCategoryId() + "]";
+	}
+
+	public void toggleConnectionMode() {
+		connectionMode = !connectionMode;
+		firstConnectionSkill = null;
+		status = connectionMode ? "依次点击两个技能创建连线；右键连线可删除" : "连线模式已关闭";
+	}
+
+	public void toggleExclusiveConnection() {
+		exclusiveConnection = !exclusiveConnection;
+		status = exclusiveConnection ? "新连线类型：排斥" : "新连线类型：普通";
+	}
+
+	public void toggleBidirectional() {
+		bidirectional = !bidirectional;
+		status = bidirectional ? "新连线方向：双向" : "新连线方向：单向";
+	}
+
+	public void cyclePreviewState() {
+		previewState = (previewState + 1) % PREVIEW_STATES.length;
+	}
+
+	public void openCategoryProperties() {
+		var screen = createExternalForm("category",
+				new Class<?>[]{EditorDocument.class, SkillsEditorScreen.class, Screen.class}, document, this, returnScreen);
+		openScreen(screen == null ? new CategoryPropertiesScreen(document, this, returnScreen) : screen);
+	}
+
+	public void editDefinition(String definitionId) {
+		if (document.getDefinitions().has(definitionId)) {
+			selectedPaletteDefinition = definitionId;
+			var screen = createExternalForm("definition",
+					new Class<?>[]{EditorDocument.class, String.class, SkillsEditorScreen.class, Screen.class},
+					document, definitionId, this, returnScreen);
+			openScreen(screen == null
+					? SkillPropertiesScreen.forDefinition(document, definitionId, this, returnScreen) : screen);
+		}
+	}
+
+	private void openSkillProperties(String skillId) {
+		var screen = createExternalForm("skill",
+				new Class<?>[]{EditorDocument.class, String.class, SkillsEditorScreen.class, Screen.class},
+				document, skillId, this, returnScreen);
+		openScreen(screen == null ? new SkillPropertiesScreen(document, skillId, this, returnScreen) : screen);
+	}
+
+	private Screen createExternalForm(String method, Class<?>[] parameterTypes, Object... arguments) {
+		if (!externalChrome) {
+			return null;
+		}
+		try {
+			var factory = Class.forName("net.puffish.skillsenhanced.client.AuiEditorScreenFactory", true,
+					SkillsEditorScreen.class.getClassLoader());
+			return (Screen) factory.getMethod(method, parameterTypes).invoke(null, arguments);
+		} catch (ReflectiveOperationException | LinkageError exception) {
+			var cause = exception instanceof InvocationTargetException invocation && invocation.getCause() != null
+					? invocation.getCause() : exception;
+			status = "AUI 表单无法打开，已回退到原界面：" + cause.getMessage();
+			return null;
+		}
 	}
 
 	private void openScreen(Screen screen) {
@@ -98,92 +243,448 @@ public final class SkillsEditorScreen extends Screen {
 		status = "保存请求已发送，等待服务端重载";
 	}
 
+	public void saveFromExternalUi() {
+		save();
+	}
+
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
 		renderBackground(context);
-		context.fill(0, CANVAS_TOP, width, height - CANVAS_BOTTOM, 0x99101018);
+		renderCanvas(context, mouseX, mouseY);
+		drawSkillSidebar(context, mouseX, mouseY);
+
+		context.fill(0, 0, width, CANVAS_TOP, 0xff242832);
+		context.drawTextWithShadow(textRenderer, Text.literal(getEditorTitle()), 408, 12, 0xffeeeeee);
+		context.fill(0, height - CANVAS_BOTTOM, width, height, 0xff242832);
+		var footerStatusCenter = (SIDEBAR_WIDTH + 10 + width - 74) / 2;
+		context.drawCenteredTextWithShadow(textRenderer, Text.literal(status), footerStatusCenter, height - 21, 0xffeeeeee);
+		context.drawTextWithShadow(textRenderer, Text.literal(getZoomLabel()), width - 52, height - 21, 0xffbbbbbb);
+		super.render(context, mouseX, mouseY, delta);
+		renderExternalOverlays(context, mouseX, mouseY);
+	}
+
+	public void renderCanvas(DrawContext context, int mouseX, int mouseY) {
+		context.enableScissor(SIDEBAR_WIDTH, CANVAS_TOP, width, Math.max(CANVAS_TOP, height - CANVAS_BOTTOM));
+		context.fill(SIDEBAR_WIDTH, CANVAS_TOP, width, height - CANVAS_BOTTOM, 0xff000000);
+		var matrices = context.getMatrices();
+		matrices.push();
+		matrices.translate(canvasCenterX() + panX, canvasCenterY() + panY, 0.0);
+		matrices.scale((float) scale, (float) scale, 1.0f);
+		drawBackground(context);
 		drawConnections(context);
 		drawSkills(context, mouseX, mouseY);
-		context.fill(0, 0, width, CANVAS_TOP, 0xff242832);
-		context.drawTextWithShadow(textRenderer, Text.literal(document.getTitle() + "  ["
-				+ document.getNamespace() + ":" + document.getCategoryId() + "]"), 332, 12, 0xffeeeeee);
-		context.fill(0, height - CANVAS_BOTTOM, width, height, 0xff242832);
-		context.drawTextWithShadow(textRenderer, Text.literal(status), 10, height - 21, 0xffeeeeee);
-		context.drawTextWithShadow(textRenderer, Text.literal(String.format("%.0f%%", scale * 100)), width - 52, height - 21, 0xffbbbbbb);
-		super.render(context, mouseX, mouseY, delta);
+		matrices.pop();
+		context.disableScissor();
+	}
+
+	public void renderExternalPaletteIcons(DrawContext context, int mouseX, int mouseY) {
+		var definitionIds = document.getDefinitionIds();
+		var bottom = Math.max(CANVAS_TOP, height - CANVAS_BOTTOM);
+		var visibleRows = Math.max(0, (bottom - 8 - SIDEBAR_LIST_TOP) / SIDEBAR_ROW_HEIGHT);
+		var maxScroll = Math.max(0, definitionIds.size() - visibleRows);
+		sidebarScroll = Math.max(0, Math.min(sidebarScroll, maxScroll));
+		flushRenderBuffers(context);
+		for (int row = 0; row < visibleRows; row++) {
+			var index = sidebarScroll + row;
+			if (index >= definitionIds.size()) {
+				break;
+			}
+			var definitionId = definitionIds.get(index);
+			var rowY = SIDEBAR_LIST_TOP + row * SIDEBAR_ROW_HEIGHT;
+			drawDefinitionFrame(context, definitionId, 24, rowY + 20, 0.72f);
+		}
+		context.draw();
+		for (int row = 0; row < visibleRows; row++) {
+			var index = sidebarScroll + row;
+			if (index >= definitionIds.size()) {
+				break;
+			}
+			var definitionId = definitionIds.get(index);
+			var rowY = SIDEBAR_LIST_TOP + row * SIDEBAR_ROW_HEIGHT;
+			drawIcon(context, definitionId, 24, rowY + 20, 0.72f);
+		}
+		flushRenderBuffers(context);
+	}
+
+	public void renderExternalOverlays(DrawContext context, int mouseX, int mouseY) {
+		if (draggingPaletteDefinition == null && hoveredSkill == null) {
+			return;
+		}
+		flushRenderBuffers(context);
+		var matrices = context.getMatrices();
+		matrices.push();
+		matrices.translate(0.0, 0.0, DRAG_OVERLAY_Z);
+		if (draggingPaletteDefinition != null) {
+			drawPaletteDrag(context, mouseX, mouseY);
+		} else if (hoveredSkill != null) {
+			var title = document.getSkillTitle(hoveredSkill);
+			var description = document.getDefinitionString(hoveredSkill, "description", "");
+			var lines = new java.util.ArrayList<Text>();
+			lines.add(Text.literal(title));
+			if (!description.isBlank()) {
+				lines.add(Text.literal(description).formatted(net.minecraft.util.Formatting.GRAY));
+			}
+			if (client != null && client.options.advancedItemTooltips) {
+				lines.add(Text.literal(hoveredSkill).formatted(net.minecraft.util.Formatting.DARK_GRAY));
+			}
+			context.drawTooltip(textRenderer, lines, mouseX, mouseY);
+		}
+		flushRenderBuffers(context);
+		matrices.pop();
+	}
+
+	private void flushRenderBuffers(DrawContext context) {
+		context.draw();
+		if (client != null) {
+			client.getBufferBuilders().getEntityVertexConsumers().draw();
+		}
+	}
+
+	private double canvasCenterY() {
+		return (CANVAS_TOP + height - CANVAS_BOTTOM) / 2.0;
+	}
+
+	private double canvasCenterX() {
+		return (SIDEBAR_WIDTH + width) / 2.0;
+	}
+
+	private int canvasWidth() {
+		return Math.max(1, width - SIDEBAR_WIDTH);
+	}
+
+	private void drawSkillSidebar(DrawContext context, int mouseX, int mouseY) {
+		var bottom = Math.max(CANVAS_TOP, height - CANVAS_BOTTOM);
+		context.fill(0, CANVAS_TOP, SIDEBAR_WIDTH, bottom, 0xff171b22);
+		context.fill(SIDEBAR_WIDTH - 1, CANVAS_TOP, SIDEBAR_WIDTH, bottom, 0xffa99a68);
+		context.drawTextWithShadow(textRenderer, Text.literal("技能库"), 10, 40, 0xffffffff);
+		context.drawText(textRenderer, "拖入画布放置 · …编辑", 10, 49, 0xffaeb7c2, false);
+		var definitionIds = document.getDefinitionIds();
+		context.drawTextWithShadow(textRenderer, Text.literal(Integer.toString(definitionIds.size())), SIDEBAR_WIDTH - 22, 40, 0xffb8c2cc);
+		var listBottom = bottom - 8;
+		var visibleRows = Math.max(0, (listBottom - SIDEBAR_LIST_TOP) / SIDEBAR_ROW_HEIGHT);
+		var maxScroll = Math.max(0, definitionIds.size() - visibleRows);
+		sidebarScroll = Math.max(0, Math.min(sidebarScroll, maxScroll));
+		if (definitionIds.isEmpty()) {
+			context.drawTextWithShadow(textRenderer, Text.literal("创建技能后会显示在这里"), 10, SIDEBAR_LIST_TOP + 4, 0xffaeb7c2);
+			return;
+		}
+		for (int row = 0; row < visibleRows; row++) {
+			var index = sidebarScroll + row;
+			if (index >= definitionIds.size()) {
+				break;
+			}
+			var definitionId = definitionIds.get(index);
+			var rowY = SIDEBAR_LIST_TOP + row * SIDEBAR_ROW_HEIGHT;
+			var hovered = mouseX >= 4 && mouseX < SIDEBAR_WIDTH - 4 && mouseY >= rowY && mouseY < rowY + SIDEBAR_ROW_HEIGHT;
+			var fill = definitionId.equals(selectedPaletteDefinition) ? 0xff394453 : hovered ? 0xff303943 : 0xff252b34;
+			context.fill(5, rowY, SIDEBAR_WIDTH - 5, rowY + 36, fill);
+			drawDefinitionFrame(context, definitionId, 24, rowY + 18, 0.72f);
+			drawIcon(context, definitionId, 24, rowY + 18, 0.72f);
+			var title = textRenderer.trimToWidth(document.getSkillTitle(definitionId), SIDEBAR_WIDTH - 66);
+			context.drawTextWithShadow(textRenderer, Text.literal(title), 41, rowY + 6, 0xffeeeeee);
+			var idText = textRenderer.trimToWidth(definitionId, SIDEBAR_WIDTH - 66);
+			context.drawText(textRenderer, idText, 41, rowY + 20, 0xffaeb7c2, false);
+			var uses = document.getDefinitionUseCount(definitionId);
+			context.drawText(textRenderer, Integer.toString(uses), SIDEBAR_WIDTH - 48, rowY + 20, 0xff9ea8b2, false);
+			context.fill(SIDEBAR_WIDTH - 32, rowY + 9, SIDEBAR_WIDTH - 10, rowY + 31, hovered ? 0xff625a43 : 0xff3d4148);
+			context.drawCenteredTextWithShadow(textRenderer, Text.literal("…"), SIDEBAR_WIDTH - 21, rowY + 15, 0xffffffff);
+		}
+	}
+
+	private int paletteRowAt(double mouseY) {
+		if (mouseY < SIDEBAR_LIST_TOP || mouseY >= height - CANVAS_BOTTOM) {
+			return -1;
+		}
+		var visibleRow = (int) (mouseY - SIDEBAR_LIST_TOP) / SIDEBAR_ROW_HEIGHT;
+		var visibleRows = Math.max(0, (height - CANVAS_BOTTOM - 8 - SIDEBAR_LIST_TOP) / SIDEBAR_ROW_HEIGHT);
+		if (visibleRow >= visibleRows) {
+			return -1;
+		}
+		var index = sidebarScroll + visibleRow;
+		return index >= 0 && index < document.getDefinitionIds().size() ? index : -1;
+	}
+
+	private void editPaletteDefinition(String definitionId) {
+		selectedPaletteDefinition = definitionId;
+		openScreen(SkillPropertiesScreen.forDefinition(document, definitionId, this, returnScreen));
+	}
+
+	public void onSkillRenamed(String oldId, String newId) {
+		if (oldId.equals(firstConnectionSkill)) {
+			firstConnectionSkill = newId;
+		}
+		if (oldId.equals(hoveredSkill)) {
+			hoveredSkill = newId;
+		}
+	}
+
+	public void onDefinitionRenamed(String oldId, String newId) {
+		if (oldId.equals(selectedPaletteDefinition)) {
+			selectedPaletteDefinition = newId;
+		}
+		if (oldId.equals(draggingPaletteDefinition)) {
+			draggingPaletteDefinition = newId;
+		}
+	}
+
+	private void drawPaletteDrag(DrawContext context, int mouseX, int mouseY) {
+		var left = mouseX + 10;
+		var top = mouseY + 10;
+		context.fill(left + 2, top + 3, left + 154, top + 42, 0x99000000);
+		context.fill(left, top, left + 152, top + 40, 0xff65b742);
+		context.fill(left + 1, top + 1, left + 151, top + 39, 0xe629422a);
+		context.fill(left + 2, top + 2, left + 4, top + 38, 0xff8bd46a);
+		drawDefinitionFrame(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
+		drawIcon(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
+		context.drawTextWithShadow(textRenderer,
+				Text.literal(textRenderer.trimToWidth(document.getSkillTitle(draggingPaletteDefinition), 102)),
+				left + 42, top + 8, 0xffffffff);
+		context.drawText(textRenderer,
+				textRenderer.trimToWidth(draggingPaletteDefinition, 102), left + 42, top + 22, 0xffb8c2cc, false);
+	}
+
+	private boolean inCanvas(double mouseX, double mouseY) {
+		return mouseX >= SIDEBAR_WIDTH && mouseY >= CANVAS_TOP && mouseY < height - CANVAS_BOTTOM;
+	}
+
+	private void drawBackground(DrawContext context) {
+		if (client == null) {
+			return;
+		}
+		var textureId = identifier(document.getCategoryBackgroundTexture("minecraft:textures/gui/advancements/backgrounds/stone.png"));
+		if (textureId == null) {
+			return;
+		}
+		var custom = document.isCustomBackground();
+		var textureWidth = Math.max(1, document.getCategoryBackgroundWidth());
+		var textureHeight = Math.max(1, document.getCategoryBackgroundHeight());
+		var position = custom ? document.getCategoryBackgroundPosition() : "tile";
+		var viewWidth = Math.max(1, (int) Math.ceil(canvasWidth() / scale));
+		var viewHeight = Math.max(1, (int) Math.ceil((height - CANVAS_TOP - CANVAS_BOTTOM) / scale));
+		var left = (SIDEBAR_WIDTH - canvasCenterX() - panX) / scale;
+		var top = (CANVAS_TOP - canvasCenterY() - panY) / scale;
+		var x = (int) Math.floor(left);
+		var y = (int) Math.floor(top);
+		int drawX = x;
+		int drawY = y;
+		int drawWidth = viewWidth;
+		int drawHeight = viewHeight;
+		if (position.equals("tile")) {
+			// Keep the tile origin on texture-sized world-space boundaries. Recomputing it
+			// from the exact viewport edge makes it jump by a pixel while the canvas pans.
+			drawX = Math.floorDiv((int) Math.floor(left), textureWidth) * textureWidth;
+			drawY = Math.floorDiv((int) Math.floor(top), textureHeight) * textureHeight;
+			drawWidth = Math.max(textureWidth, (int) Math.ceil((left + canvasWidth() / scale - drawX) / textureWidth) * textureWidth);
+			drawHeight = Math.max(textureHeight, (int) Math.ceil((top + (height - CANVAS_TOP - CANVAS_BOTTOM) / scale - drawY) / textureHeight) * textureHeight);
+		} else {
+			switch (position) {
+				case "fill" -> position = viewWidth * textureHeight > textureWidth * viewHeight ? "fill_width" : "fill_height";
+				case "fill_width" -> {
+					drawWidth = viewWidth;
+					drawHeight = Math.max(1, (int) Math.ceil((double) textureHeight * drawWidth / textureWidth));
+					drawY = y + viewHeight / 2 - drawHeight / 2;
+				}
+				case "fill_height" -> {
+					drawHeight = viewHeight;
+					drawWidth = Math.max(1, (int) Math.ceil((double) textureWidth * drawHeight / textureHeight));
+					drawX = x + viewWidth / 2 - drawWidth / 2;
+				}
+			default -> {
+				drawWidth = textureWidth;
+				drawHeight = textureHeight;
+				drawX = -drawWidth / 2;
+				drawY = -drawHeight / 2;
+				}
+			}
+		}
+		if (position.equals("tile")) {
+			context.drawTexture(textureId, drawX, drawY, 0, 0, drawWidth, drawHeight, textureWidth, textureHeight);
+		} else {
+			context.drawTexture(textureId, drawX, drawY, 0, 0, drawWidth, drawHeight, drawWidth, drawHeight);
+		}
 	}
 
 	private void drawConnections(DrawContext context) {
+		var renderer = new SkillConnectionRenderer();
 		for (var connection : document.getConnections()) {
 			if (!document.getSkills().has(connection.a()) || !document.getSkills().has(connection.b())) {
 				continue;
 			}
-			var a = toScreen(document.getSkillX(connection.a()), document.getSkillY(connection.a()));
-			var b = toScreen(document.getSkillX(connection.b()), document.getSkillY(connection.b()));
-			var color = connection.exclusive() ? 0xffff6565 : 0xff8bd3ff;
-			drawLine(context, a[0], a[1], b[0], b[1], color);
+			var x1 = document.getSkillX(connection.a());
+			var y1 = document.getSkillY(connection.a());
+			var x2 = document.getSkillX(connection.b());
+			var y2 = document.getSkillY(connection.b());
+			var fillColor = connection.exclusive() ? 0xffff0000 : 0xffffffff;
+			renderer.emitConnection(context, x1, y1, x2, y2, connection.bidirectional(), fillColor, 0xff000000);
 		}
+		renderer.draw(context);
 		if (firstConnectionSkill != null && document.getSkills().has(firstConnectionSkill)) {
-			var point = toScreen(document.getSkillX(firstConnectionSkill), document.getSkillY(firstConnectionSkill));
-			context.fill(point[0] - 22, point[1] - 22, point[0] + 23, point[1] + 23, 0x4444ddff);
+			var x = document.getSkillX(firstConnectionSkill);
+			var y = document.getSkillY(firstConnectionSkill);
+			drawLine(context, x - 14, y - 14, x + 14, y - 14, 2, 0xfff4d36b);
+			drawLine(context, x - 14, y + 14, x + 14, y + 14, 2, 0xfff4d36b);
+			drawLine(context, x - 14, y - 14, x - 14, y + 14, 2, 0xfff4d36b);
+			drawLine(context, x + 14, y - 14, x + 14, y + 14, 2, 0xfff4d36b);
 		}
 	}
 
-	private void drawLine(DrawContext context, int x1, int y1, int x2, int y2, int color) {
+	private void drawLine(DrawContext context, int x1, int y1, int x2, int y2, int thickness, int color) {
 		var steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
+		var radius = Math.max(0, thickness / 2);
 		if (steps == 0) {
-			context.fill(x1, y1, x1 + 2, y1 + 2, color);
+			context.fill(x1 - radius, y1 - radius, x1 + radius + 1, y1 + radius + 1, color);
 			return;
 		}
 		for (int i = 0; i <= steps; i++) {
 			var t = (double) i / steps;
 			var x = (int) Math.round(x1 + (x2 - x1) * t);
 			var y = (int) Math.round(y1 + (y2 - y1) * t);
-			context.fill(x, y, x + 2, y + 2, color);
+			context.fill(x - radius, y - radius, x + radius + 1, y + radius + 1, color);
 		}
 	}
 
 	private void drawSkills(DrawContext context, int mouseX, int mouseY) {
+		hoveredSkill = null;
 		for (var skillId : document.getSkillIds()) {
-			var point = toScreen(document.getSkillX(skillId), document.getSkillY(skillId));
-			var left = point[0] - NODE_SIZE / 2;
-			var top = point[1] - NODE_SIZE / 2;
-			var hovered = mouseX >= left && mouseX <= left + NODE_SIZE && mouseY >= top && mouseY <= top + NODE_SIZE;
-			var fill = document.isRootSkill(skillId) ? 0xff416a37 : 0xff394553;
+			var pointX = document.getSkillX(skillId);
+			var pointY = document.getSkillY(skillId);
+			var size = definitionSize(skillId);
+			var frameSize = Math.round(13f * size);
+			var screen = toScreen(pointX, pointY);
+			var hitSize = Math.round(frameSize * (float) scale);
+			var hovered = mouseX >= SIDEBAR_WIDTH && Math.abs(mouseX - screen[0]) < hitSize && Math.abs(mouseY - screen[1]) < hitSize
+					&& mouseY >= CANVAS_TOP && mouseY < height - CANVAS_BOTTOM;
 			if (hovered) {
-				fill = document.isRootSkill(skillId) ? 0xff5b8b49 : 0xff526b83;
+				hoveredSkill = skillId;
 			}
-			context.fill(left - 1, top - 1, left + NODE_SIZE + 1, top + NODE_SIZE + 1, 0xffd8c78a);
-			context.fill(left, top, left + NODE_SIZE, top + NODE_SIZE, fill);
-			context.drawCenteredTextWithShadow(textRenderer, Text.literal(shortLabel(document.getSkillTitle(skillId))), point[0], point[1] - 4, 0xffffffff);
-			context.drawCenteredTextWithShadow(textRenderer, Text.literal(skillId), point[0], point[1] + 20, 0xffc8d0d8);
+			drawFrame(context, skillId, pointX, pointY, size);
+			drawIcon(context, skillId, pointX, pointY, size);
+			if (hovered) {
+				var accent = document.isRootSkill(skillId) ? 0xfff6d66b : 0xffffffff;
+				drawLine(context, pointX - frameSize, pointY - frameSize, pointX + frameSize, pointY - frameSize, 1, accent);
+				drawLine(context, pointX - frameSize, pointY + frameSize, pointX + frameSize, pointY + frameSize, 1, accent);
+				drawLine(context, pointX - frameSize, pointY - frameSize, pointX - frameSize, pointY + frameSize, 1, accent);
+				drawLine(context, pointX + frameSize, pointY - frameSize, pointX + frameSize, pointY + frameSize, 1, accent);
+			}
 		}
 	}
 
-	private String shortLabel(String value) {
-		return value.length() > 5 ? value.substring(0, 5) : value;
+	private void drawFrame(DrawContext context, String skillId, int x, int y, float skillSize) {
+		drawFrame(context, document.getFrame(skillId), x, y, skillSize);
+	}
+
+	private void drawDefinitionFrame(DrawContext context, String definitionId, int x, int y, float skillSize) {
+		drawFrame(context, document.getFrameByDefinitionId(definitionId), x, y, skillSize);
+	}
+
+	private void drawFrame(DrawContext context, JsonObject frame, int x, int y, float skillSize) {
+		var halfSize = Math.round(13f * skillSize);
+		var size = halfSize * 2;
+		var type = stringAt(frame, "type", "advancement");
+		var darkenFallbackState = previewState == 0 || previewState == 4;
+		if (type.equals("advancement")) {
+			var data = frame.has("data") && frame.get("data").isJsonObject() ? frame.getAsJsonObject("data") : new JsonObject();
+			var frameName = stringAt(data, "frame", "task");
+			var u = switch (frameName) {
+				case "goal" -> 52;
+				case "challenge" -> 26;
+				default -> 0;
+			};
+			// In widgets.png the available/locked advancement frames are in the gray row
+			// (y=154); the yellow row (y=128) represents completed advancements.
+			var v = previewState == 3 ? 128 : 154;
+			context.drawTexture(WIDGETS_TEXTURE, x - halfSize, y - halfSize, size, size,
+					u, v, 26, 26, 256, 256);
+		} else if (type.equals("texture")) {
+			var data = frame.has("data") && frame.get("data").isJsonObject() ? frame.getAsJsonObject("data") : new JsonObject();
+			var key = switch (previewState) {
+				case 0 -> "locked";
+				case 2 -> "affordable";
+				case 3 -> "unlocked";
+			case 4 -> "excluded";
+				default -> "available";
+			};
+			var texture = stringAt(data, key, "");
+			if (!texture.isBlank()) {
+				darkenFallbackState = false;
+			}
+			if (texture.isBlank() && (key.equals("locked") || key.equals("affordable") || key.equals("excluded"))) {
+				texture = stringAt(data, "available", "");
+			}
+			var textureId = identifier(texture);
+			if (textureId == null) {
+				context.fill(x - halfSize, y - halfSize, x + halfSize, y + halfSize, 0xff4b2630);
+				context.drawCenteredTextWithShadow(textRenderer, Text.literal("?"), x, y - 4, 0xffffaaaa);
+			} else {
+				context.drawTexture(textureId, x - halfSize, y - halfSize, 0, 0, size, size, size, size);
+			}
+		} else {
+			context.drawTexture(WIDGETS_TEXTURE, x - halfSize, y - halfSize, size, size,
+					0, 128, 26, 26, 256, 256);
+		}
+		if (darkenFallbackState) {
+			context.fill(x - halfSize, y - halfSize, x + halfSize, y + halfSize, 0x66000000);
+		}
+	}
+
+	private void drawIcon(DrawContext context, String skillId, int x, int y, float skillSize) {
+		if (client == null) {
+			return;
+		}
+		var type = document.getIconType(skillId);
+		var iconId = identifier(document.getIconValue(skillId));
+		if (iconId == null) {
+			iconId = Identifier.of("minecraft", "book");
+		}
+		if (type.equals("item")) {
+			var item = Registries.ITEM.getOrEmpty(iconId).orElse(Items.BARRIER);
+			var matrices = context.getMatrices();
+			matrices.push();
+			matrices.translate(x * (1f - skillSize), y * (1f - skillSize), 1f);
+			matrices.scale(skillSize, skillSize, 1f);
+			context.drawItem(new ItemStack(item), x - 8, y - 8);
+			matrices.pop();
+		} else if (type.equals("effect")) {
+			var effect = Registries.STATUS_EFFECT.getOrEmpty(iconId);
+			effect.ifPresent(statusEffect -> {
+				var sprite = client.getStatusEffectSpriteManager().getSprite(statusEffect);
+				var halfSize = Math.round(9f * skillSize);
+				context.drawSprite(x - halfSize, y - halfSize, 1, halfSize * 2, halfSize * 2, sprite);
+			});
+		} else if (type.equals("texture")) {
+			var halfSize = Math.round(8f * skillSize);
+			context.drawTexture(iconId, x - halfSize, y - halfSize, 0, 0,
+					halfSize * 2, halfSize * 2, halfSize * 2, halfSize * 2);
+		}
 	}
 
 	private int[] toScreen(int x, int y) {
-		var centerX = width / 2.0 + panX;
-		var centerY = (CANVAS_TOP + height - CANVAS_BOTTOM) / 2.0 + panY;
+		var centerX = canvasCenterX() + panX;
+		var centerY = canvasCenterY() + panY;
 		return new int[]{(int) Math.round(centerX + x * scale), (int) Math.round(centerY + y * scale)};
 	}
 
 	private double[] toWorld(double screenX, double screenY) {
-		var centerX = width / 2.0 + panX;
-		var centerY = (CANVAS_TOP + height - CANVAS_BOTTOM) / 2.0 + panY;
+		var centerX = canvasCenterX() + panX;
+		var centerY = canvasCenterY() + panY;
 		return new double[]{(screenX - centerX) / scale, (screenY - centerY) / scale};
 	}
 
 	private String skillAt(double x, double y) {
 		for (var skillId : document.getSkillIds()) {
 			var point = toScreen(document.getSkillX(skillId), document.getSkillY(skillId));
-			if (Math.abs(x - point[0]) <= NODE_SIZE / 2.0 && Math.abs(y - point[1]) <= NODE_SIZE / 2.0) {
+			var nodeSize = definitionSize(skillId);
+			var halfSize = Math.round(13f * nodeSize * (float) scale);
+			if (Math.abs(x - point[0]) < halfSize && Math.abs(y - point[1]) < halfSize) {
 				return skillId;
 			}
 		}
 		return null;
+	}
+
+	private float definitionSize(String skillId) {
+		var size = document.getDefinitionFloat(skillId, "size", 1f);
+		return Float.isFinite(size) && size >= 0 ? size : 1f;
 	}
 
 	@Override
@@ -191,7 +692,30 @@ public final class SkillsEditorScreen extends Screen {
 		if (super.mouseClicked(mouseX, mouseY, button)) {
 			return true;
 		}
-		if (mouseY < CANVAS_TOP || mouseY > height - CANVAS_BOTTOM) {
+		if (mouseX < SIDEBAR_WIDTH && mouseY >= CANVAS_TOP && mouseY < height - CANVAS_BOTTOM) {
+			var rowIndex = paletteRowAt(mouseY);
+			if (rowIndex < 0) {
+				return true;
+			}
+			var definitionId = document.getDefinitionIds().get(rowIndex);
+			var rowY = SIDEBAR_LIST_TOP + (int) (mouseY - SIDEBAR_LIST_TOP) / SIDEBAR_ROW_HEIGHT * SIDEBAR_ROW_HEIGHT;
+			var onEditButton = mouseX >= SIDEBAR_WIDTH - 32 && mouseX < SIDEBAR_WIDTH - 10
+					&& mouseY >= rowY + 9 && mouseY < rowY + 31;
+			if (!externalChrome && button == GLFW.GLFW_MOUSE_BUTTON_1 && onEditButton) {
+				editPaletteDefinition(definitionId);
+				return true;
+			}
+			if (button == GLFW.GLFW_MOUSE_BUTTON_1) {
+				selectedPaletteDefinition = definitionId;
+				draggingPaletteDefinition = definitionId;
+				paletteDragStartX = mouseX;
+				paletteDragStartY = mouseY;
+				paletteDragMoved = false;
+				return true;
+			}
+			return true;
+		}
+		if (mouseY < CANVAS_TOP || mouseY >= height - CANVAS_BOTTOM || mouseX < SIDEBAR_WIDTH) {
 			return false;
 		}
 		var skillId = skillAt(mouseX, mouseY);
@@ -230,7 +754,7 @@ public final class SkillsEditorScreen extends Screen {
 				}
 			}
 			if (skillId != null) {
-				openScreen(new SkillPropertiesScreen(document, skillId, this));
+				openSkillProperties(skillId);
 				return true;
 			}
 		}
@@ -239,6 +763,18 @@ public final class SkillsEditorScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(double mouseX, double mouseY, int button) {
+		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && draggingPaletteDefinition != null) {
+			var definitionId = draggingPaletteDefinition;
+			if (paletteDragMoved && inCanvas(mouseX, mouseY)) {
+				var world = toWorld(mouseX, mouseY);
+				var placedId = document.addSkillInstance(definitionId, snap(world[0]), snap(world[1]));
+				status = placedId == null ? "无法放置技能：定义已不存在" : "已放置技能 " + placedId + "（共用定义 " + definitionId + "）";
+			}
+			draggingPaletteDefinition = null;
+			paletteDragMoved = false;
+			super.mouseReleased(mouseX, mouseY, button);
+			return true;
+		}
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1) {
 			draggingSkill = null;
 			draggingCanvas = false;
@@ -248,12 +784,22 @@ public final class SkillsEditorScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && draggingPaletteDefinition != null) {
+			if (Math.hypot(mouseX - paletteDragStartX, mouseY - paletteDragStartY) >= 4.0) {
+				paletteDragMoved = true;
+			}
+			return true;
+		}
 		if (button != GLFW.GLFW_MOUSE_BUTTON_1) {
 			return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
 		}
 		if (draggingSkill != null) {
 			var world = toWorld(mouseX, mouseY);
-			document.moveSkill(draggingSkill, snap(world[0] - dragOffsetX), snap(world[1] - dragOffsetY));
+			var targetX = world[0] - dragOffsetX;
+			var targetY = world[1] - dragOffsetY;
+			var x = Screen.hasShiftDown() ? (int) Math.round(targetX) : snap(targetX);
+			var y = Screen.hasShiftDown() ? (int) Math.round(targetY) : snap(targetY);
+			document.moveSkill(draggingSkill, x, y);
 			return true;
 		}
 		if (draggingCanvas) {
@@ -268,11 +814,23 @@ public final class SkillsEditorScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
+		if (mouseX < SIDEBAR_WIDTH) {
+			if (mouseY >= SIDEBAR_LIST_TOP && mouseY < height - CANVAS_BOTTOM) {
+				var visibleRows = Math.max(1, (height - CANVAS_BOTTOM - 8 - SIDEBAR_LIST_TOP) / SIDEBAR_ROW_HEIGHT);
+				var maxScroll = Math.max(0, document.getDefinitionIds().size() - visibleRows);
+				sidebarScroll = Math.max(0, Math.min(maxScroll, sidebarScroll - (int) Math.signum(amount)));
+				return true;
+			}
+			return false;
+		}
+		if (!inCanvas(mouseX, mouseY)) {
+			return false;
+		}
 		var previousScale = scale;
-		scale = Math.max(0.45, Math.min(2.5, scale * Math.pow(1.15, amount)));
+		scale = Math.max(0.35, Math.min(3.0, scale * Math.pow(1.15, amount)));
 		var factor = scale / previousScale;
-		var centerX = width / 2.0;
-		var centerY = (CANVAS_TOP + height - CANVAS_BOTTOM) / 2.0;
+		var centerX = canvasCenterX();
+		var centerY = canvasCenterY();
 		panX = mouseX - centerX - (mouseX - centerX - panX) * factor;
 		panY = mouseY - centerY - (mouseY - centerY - panY) * factor;
 		return true;
@@ -289,6 +847,18 @@ public final class SkillsEditorScreen extends Screen {
 			return true;
 		}
 		return super.keyPressed(keyCode, scanCode, modifiers);
+	}
+
+	private static Identifier identifier(String value) {
+		try {
+			return Identifier.tryParse(value);
+		} catch (RuntimeException ignored) {
+			return null;
+		}
+	}
+
+	private static String stringAt(JsonObject object, String key, String fallback) {
+		return object.has(key) && object.get(key).isJsonPrimitive() ? object.get(key).getAsString() : fallback;
 	}
 
 	@Override

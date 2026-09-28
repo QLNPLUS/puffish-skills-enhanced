@@ -1,0 +1,157 @@
+package net.puffish.skillsenhanced.client;
+
+import com.sighs.apricityui.event.Event;
+import com.sighs.apricityui.init.Document;
+import com.sighs.apricityui.init.Element;
+import com.sighs.apricityui.screen.ApricityScreen;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.Screen;
+import org.lwjgl.glfw.GLFW;
+
+/** Shared AUI shell and form helpers for the editor's secondary windows. */
+abstract class AuiEditorFormScreen extends ApricityScreen {
+	private Document boundDocument;
+
+	protected AuiEditorFormScreen() {
+		super("screens/editor_form.html");
+	}
+
+	@Override
+	protected void init() {
+		super.init();
+		populatePage(getLinkedDocument());
+	}
+
+	@Override
+	public void resize(MinecraftClient client, int width, int height) {
+		super.resize(client, width, height);
+		populatePage(getLinkedDocument());
+	}
+
+	@Override
+	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+			back();
+			return true;
+		}
+		return super.keyPressed(keyCode, scanCode, modifiers);
+	}
+
+	protected abstract String title();
+	protected abstract int panelWidth();
+	protected abstract void buildForm(Document page);
+	protected abstract void handleAction(String action, Element target, Document page);
+	protected abstract void back();
+
+	protected final void populatePage(Document page) {
+		if (page == null) {
+			return;
+		}
+		var titleElement = page.getElementById("form-title");
+		if (titleElement != null) {
+			titleElement.setTextContent(title());
+		}
+		var window = page.getElementById("form-window");
+		if (window != null) {
+			window.setInlineStyleProperty("width", panelWidth() + "px");
+		}
+		buildForm(page);
+		if (boundDocument != page) {
+			boundDocument = page;
+			page.addEventListener("click", this::onClick);
+		}
+	}
+
+	protected final void setContent(Document page, String html) {
+		var content = page.getElementById("form-content");
+		if (content != null) {
+			content.setInnerHTML(html);
+		}
+	}
+
+	protected final Element element(Document page, String id) {
+		return page == null ? null : page.getElementById(id);
+	}
+
+	protected final String value(Document page, String id, String fallback) {
+		var element = element(page, id);
+		return element == null || element.getValue() == null ? fallback : element.getValue();
+	}
+
+	protected final void setValue(Document page, String id, String value) {
+		var element = element(page, id);
+		if (element != null) {
+			element.setValue(value == null ? "" : value);
+		}
+	}
+
+	protected final void setText(Document page, String id, String text) {
+		var element = element(page, id);
+		if (element != null) {
+			element.setTextContent(text == null ? "" : text);
+		}
+	}
+
+	protected final void setError(Document page, String text) {
+		setText(page, "form-error", text);
+	}
+
+	protected final void showScreen(Screen screen) {
+		MinecraftClient.getInstance().setScreen(screen);
+	}
+
+	protected final String field(String id, String label, String value) {
+		return "<div class=\"field-row\"><label class=\"field-label\" for=\"" + escapeHtml(id)
+				+ "\">" + escapeHtml(label) + "</label><input class=\"field-input\" id=\"" + escapeHtml(id)
+				+ "\" type=\"text\" value=\"" + escapeHtml(value) + "\"></div>";
+	}
+
+	protected final String textArea(String id, String label, String value, String classes) {
+		return "<div class=\"field-row\"><label class=\"field-label\" for=\"" + escapeHtml(id)
+				+ "\">" + escapeHtml(label) + "</label><textarea class=\"field-area " + escapeHtml(classes)
+				+ "\" id=\"" + escapeHtml(id) + "\">" + escapeHtml(value) + "</textarea></div>";
+	}
+
+	protected final String button(String action, String label) {
+		return button(action, label, "");
+	}
+
+	protected final String button(String action, String label, String classes) {
+		return "<button type=\"button\" data-action=\"" + escapeHtml(action) + "\" class=\""
+				+ escapeHtml(classes) + "\">" + escapeHtml(label) + "</button>";
+	}
+
+	protected final String escapeHtml(String value) {
+		if (value == null) {
+			return "";
+		}
+		return value.replace("&", "&amp;")
+				.replace("<", "&lt;")
+				.replace(">", "&gt;")
+				.replace("\"", "&quot;")
+				.replace("'", "&#39;");
+	}
+
+	private void onClick(Event event) {
+		var actionElement = closestAction(event.target);
+		if (actionElement == null) {
+			return;
+		}
+		handleAction(actionElement.getAttribute("data-action"), actionElement, getLinkedDocument());
+	}
+
+	private Element closestAction(Object target) {
+		if (!(target instanceof Element element)) {
+			return null;
+		}
+		var current = element;
+		while (current != null) {
+			if (current.hasAttribute("data-action")) {
+				return current;
+			}
+			current = current.parentElement;
+		}
+		return null;
+	}
+
+}
