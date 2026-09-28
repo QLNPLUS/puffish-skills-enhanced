@@ -12,13 +12,21 @@ import java.util.Locale;
 public final class EditorTheme {
 	private static final Path SETTINGS_PATH = Path.of("config", "puffish_skills_enhanced-editor.json");
 	private static final System.Logger LOGGER = System.getLogger("puffish_skills_enhanced/editor_theme");
+	private static final double MIN_UI_SCALE = 0.7;
+	private static final double MAX_UI_SCALE = 1.5;
+	private static final double UI_SCALE_STEP = 0.1;
 	private static ColorTheme current = ColorTheme.GREEN;
+	private static double uiScale = 1.0;
 	private static boolean loaded;
 
 	private EditorTheme() { }
 
 	public static ColorTheme current() {
 		return current;
+	}
+
+	public static double uiScale() {
+		return uiScale;
 	}
 
 	public static void loadIfNeeded(Path gameDirectory) {
@@ -33,6 +41,9 @@ public final class EditorTheme {
 		try {
 			var json = JsonParser.parseString(Files.readString(settings)).getAsJsonObject();
 			current = ColorTheme.fromId(json.has("theme") ? json.get("theme").getAsString() : "green");
+			if (json.has("uiScale")) {
+				uiScale = clampUiScale(json.get("uiScale").getAsDouble());
+			}
 		} catch (IOException | RuntimeException exception) {
 			LOGGER.log(System.Logger.Level.WARNING, "Could not read editor theme settings", exception);
 		}
@@ -45,9 +56,36 @@ public final class EditorTheme {
 		}
 		current = theme;
 		loaded = true;
+		writeSettings(gameDirectory);
+	}
+
+	public static double adjustUiScale(int direction, Path gameDirectory) {
+		if (direction == 0) {
+			return uiScale;
+		}
+		var next = clampUiScale(uiScale + Math.signum(direction) * UI_SCALE_STEP);
+		if (Math.abs(next - uiScale) < 0.0001) {
+			return uiScale;
+		}
+		uiScale = next;
+		loaded = true;
+		writeSettings(gameDirectory);
+		return uiScale;
+	}
+
+	private static double clampUiScale(double value) {
+		if (!Double.isFinite(value)) {
+			return 1.0;
+		}
+		var rounded = Math.round(value * 10.0) / 10.0;
+		return Math.max(MIN_UI_SCALE, Math.min(MAX_UI_SCALE, rounded));
+	}
+
+	private static void writeSettings(Path gameDirectory) {
 		var settings = gameDirectory.resolve(SETTINGS_PATH);
 		var json = new JsonObject();
 		json.addProperty("theme", current.id);
+		json.addProperty("uiScale", uiScale);
 		try {
 			Files.createDirectories(settings.getParent());
 			Files.writeString(settings, json.toString() + System.lineSeparator());
@@ -96,6 +134,7 @@ public final class EditorTheme {
 		public String lightCss() { return css(light); }
 		public String accentTextCss() { return css(accentText); }
 		public String selectionOverlayCss() { return rgba(primary, 0.30); }
+		public String nodeSelectionOverlayCss() { return rgba(primary, 0.14); }
 		public int primaryArgb() { return 0xff000000 | primary; }
 		public int brightArgb() { return 0xff000000 | bright; }
 		public int hoverArgb() { return 0xff000000 | hover; }

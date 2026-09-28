@@ -69,12 +69,15 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	protected void init() {
 		super.init();
 		graphInputCaptured = false;
-		canvas.prepareExternalScreen(MinecraftClient.getInstance(), width, height, this);
+		var client = MinecraftClient.getInstance();
+		EditorTheme.loadIfNeeded(client.runDirectory.toPath());
 		var page = getLinkedDocument();
 		if (page == null) {
+			canvas.prepareExternalScreen(client, width, height, this);
 			MinecraftClient.getInstance().setScreen(new SkillsEditorScreen(document, saveHandler, false, categoryActions));
 			return;
 		}
+		prepareCanvasViewport(page, client);
 		populatePage(page);
 		bindPageEvents(page);
 	}
@@ -82,12 +85,21 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	@Override
 	public void resize(MinecraftClient client, int width, int height) {
 		super.resize(client, width, height);
-		canvas.prepareExternalScreen(client, width, height, this);
 		var page = getLinkedDocument();
 		if (page != null) {
+			prepareCanvasViewport(page, client);
 			populatePage(page);
 			bindPageEvents(page);
+		} else {
+			canvas.prepareExternalScreen(client, width, height, this);
 		}
+	}
+
+	private void prepareCanvasViewport(Document page, MinecraftClient client) {
+		page.setViewportZoom(EditorTheme.uiScale());
+		var viewport = page.getViewportSize();
+		canvas.prepareExternalScreen(client, Math.max(1, (int) Math.round(viewport.width())),
+				Math.max(1, (int) Math.round(viewport.height())), this);
 	}
 
 	@Override
@@ -102,15 +114,24 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
 		context.fill(0, 0, width, height, 0xff202428);
 		context.draw();
-		canvas.renderCanvas(context, mouseX, mouseY);
-		canvas.flushRenderBuffers(context);
-		canvas.renderExternalPaletteIcons(context, mouseX, mouseY);
 		var page = getLinkedDocument();
+		var viewportScaleX = page == null ? 1.0 : Math.max(0.0001, page.getViewportScaleX());
+		var viewportScaleY = page == null ? 1.0 : Math.max(0.0001, page.getViewportScaleY());
+		var matrices = context.getMatrices();
+		matrices.push();
+		matrices.scale((float) viewportScaleX, (float) viewportScaleY, 1.0f);
+		try {
+			canvas.renderCanvas(context, (int) Math.round(mouseX / viewportScaleX), (int) Math.round(mouseY / viewportScaleY));
+			canvas.flushRenderBuffers(context);
+			canvas.renderExternalPaletteIcons(context,
+					(int) Math.round(mouseX / viewportScaleX), (int) Math.round(mouseY / viewportScaleY));
+		} finally {
+			matrices.pop();
+		}
 		if (page != null) {
 			syncCanvasOverlays(page);
 			refreshLabels(page);
 		}
-		var matrices = context.getMatrices();
 		matrices.push();
 		matrices.translate(0.0, 0.0, AUI_DOCUMENT_Z);
 		try {
@@ -120,7 +141,14 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			matrices.pop();
 		}
 		if (!EditorOverlayNavigation.isRenderingBehind() && !categoryMenuOpen) {
-			canvas.renderExternalOverlays(context, mouseX, mouseY);
+			matrices.push();
+			matrices.scale((float) viewportScaleX, (float) viewportScaleY, 1.0f);
+			try {
+				canvas.renderExternalOverlays(context,
+						(int) Math.round(mouseX / viewportScaleX), (int) Math.round(mouseY / viewportScaleY));
+			} finally {
+				matrices.pop();
+			}
 		}
 		renderThemeTransition(context);
 	}
@@ -181,6 +209,8 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			case "connections" -> canvas.toggleConnectionMode();
 			case "exclusive" -> canvas.toggleExclusiveConnection();
 			case "direction" -> canvas.toggleBidirectional();
+			case "ui-zoom-in" -> adjustEditorUiScale(1);
+			case "ui-zoom-out" -> adjustEditorUiScale(-1);
 			case "preview" -> canvas.cyclePreviewState();
 			case "theme-color" -> beginThemeRefresh(actionElement.getAttribute("data-theme"));
 			case "save" -> canvas.saveFromExternalUi();
@@ -190,6 +220,18 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			default -> { }
 		}
 		refreshLabels(getLinkedDocument());
+	}
+
+	private void adjustEditorUiScale(int direction) {
+		var client = MinecraftClient.getInstance();
+		var scale = EditorTheme.adjustUiScale(direction, client.runDirectory.toPath());
+		var page = getLinkedDocument();
+		if (page != null) {
+			page.setViewportZoom(scale);
+			prepareCanvasViewport(page, client);
+			lastCanvasOverlayHtml = null;
+			refreshLabels(page);
+		}
 	}
 
 	private void requestBeforeLeaving(Runnable continueAction) {
@@ -264,6 +306,10 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		var overCategoryMenu = insideCategoryMenu(x, y);
 		if (categoryMenuOpen && !overCategoryMenu && !"toggle-category-menu".equals(action)) {
 			setCategoryMenuOpen(false, getLinkedDocument());
+		}
+		if (mouse.button == GLFW.GLFW_MOUSE_BUTTON_1 && dispatchScaleOrFooterActionAt(x, y, action)) {
+			event.preventDefault();
+			return;
 		}
 		if (actionElement != null) {
 			if (mouse.button == GLFW.GLFW_MOUSE_BUTTON_1) {
@@ -426,6 +472,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		setStaticText(page, "help-editor", "*");
 		var helpButton = page.getElementById("help-editor");
 		if (helpButton != null) helpButton.setAttribute("title", EditorLanguage.translate("编辑器操作说明"));
+		refreshUiZoomButtonLabels(page);
 		setStaticText(page, "close-editor", "关闭");
 		setStaticText(page, "library-title", "技能库");
 		setStaticText(page, "library-help", "拖入画布放置 · …编辑");
@@ -446,8 +493,8 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			connectionModeButton.setInlineStyleProperty("border-color", connectionActive ? "var(--bedrock-green-bright)" : "");
 			lastConnectionActive = connectionActive;
 		}
-		// These are stateful toggle labels. Write them every frame so stale AUI text cannot
-		// survive after the canvas state changes (or after the DOM is refreshed).
+		// Keep stateful toggle labels tied to the actual canvas mode without resetting them
+		// to their initial HTML values before checking whether they changed.
 		setText(page, "connection-type", canvas.getConnectionTypeLabel());
 		setText(page, "connection-direction", canvas.getConnectionDirectionLabel());
 		var preview = EditorLanguage.translate("预览: ") + canvas.getPreviewLabel();
@@ -468,7 +515,9 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			var width = Math.max(1, bounds[2] - bounds[0]);
 			var height = Math.max(1, bounds[3] - bounds[1]);
 			var theme = EditorTheme.current();
-			html.append("<div class=\"canvas-selection-box\" style=\"border-color:")
+			var strokeWidth = 1.0 / Math.max(0.0001, page.getViewportScaleX());
+			html.append("<div class=\"canvas-selection-box\" style=\"border-width:")
+					.append(strokeWidth).append("px;border-color:")
 					.append(theme.brightCss()).append(";background-color:").append(theme.selectionOverlayCss())
 					.append(";left:")
 					.append(centerX).append("px;top:").append(centerY).append("px;width:").append(width)
@@ -476,14 +525,22 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		}
 		for (var outline : canvas.getCanvasNodeOutlines()) {
 			var theme = EditorTheme.current();
-			var outlineColor = outline.selected() || outline.connecting() ? theme.brightCss()
-					: outline.highlighted() ? theme.lightCss() : outline.hovered() ? "#eef3f4" : theme.brightCss();
+			var highlighted = outline.highlighted();
+			var outlineColor = highlighted && !outline.hovered() ? theme.lightCss()
+					: outline.hovered() && !outline.selected() && !outline.connecting() ? "#eef3f4" : theme.brightCss();
+			var baseStrokeWidth = outline.connecting() ? 1.0 : 2.0;
+			var strokeWidth = baseStrokeWidth / Math.max(0.0001, page.getViewportScaleX());
+			var active = outline.selected() || outline.connecting();
 			html.append("<div class=\"canvas-node-outline");
 			if (outline.selected()) html.append(" selected");
 			if (outline.highlighted()) html.append(" highlighted");
 			if (outline.hovered()) html.append(" hovered");
 			if (outline.connecting()) html.append(" connecting");
-			html.append("\" style=\"border-color:").append(outlineColor).append(";background-color:transparent;left:")
+			html.append("\" style=\"border-width:").append(strokeWidth).append("px;border-color:")
+					.append(outlineColor).append(";background-color:")
+					.append(active ? theme.nodeSelectionOverlayCss() : "transparent").append(";box-shadow:")
+					.append(highlighted ? "0 0 " + (4.0 / Math.max(0.0001, page.getViewportScaleX()))
+							+ "px var(--bedrock-accent-light)" : "none").append(";left:")
 					.append(outline.centerX() - 164).append("px;top:")
 					.append(outline.centerY() - 34).append("px;width:").append(outline.size()).append("px;height:")
 					.append(outline.size()).append("px;\"></div>");
@@ -554,6 +611,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		element.setInlineStyleProperty("--bedrock-accent-light", theme.lightCss());
 		element.setInlineStyleProperty("--bedrock-accent-text", theme.accentTextCss());
 		element.setInlineStyleProperty("--bedrock-selection-overlay", theme.selectionOverlayCss());
+		element.setInlineStyleProperty("--bedrock-node-selection-overlay", theme.nodeSelectionOverlayCss());
 	}
 
 	private void refreshThemeButtons(Document page) {
@@ -588,8 +646,29 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 
 	private void setText(Document page, String id, String text) {
 		var element = page.getElementById(id);
-		if (element != null) {
-			element.setTextContent(EditorLanguage.translate(text));
+		var localized = EditorLanguage.translate(text);
+		if (element != null && !localized.equals(element.getTextContent())) {
+			element.setTextContent(localized);
+		}
+	}
+
+	private void refreshUiZoomButtonLabels(Document page) {
+		var percent = Math.round(EditorTheme.uiScale() * 100.0) + "%";
+		setElementTitle(page, "ui-zoom-in", "放大编辑器界面", percent);
+		setElementTitle(page, "ui-zoom-out", "缩小编辑器界面", percent);
+	}
+
+	private void setElementTitle(Document page, String id, String label, String percent) {
+		var element = page.getElementById(id);
+		if (element == null) {
+			return;
+		}
+		var localized = EditorLanguage.translate(label) + " (" + percent + ")";
+		if (!localized.equals(element.getAttribute("title"))) {
+			element.setAttribute("title", localized);
+		}
+		if (!localized.equals(element.getAttribute("aria-label"))) {
+			element.setAttribute("aria-label", localized);
 		}
 	}
 
@@ -602,8 +681,46 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	}
 
 	private boolean insideEditorInput(double x, double y) {
-		return x >= 164 && y >= 34 && y < height - 32
-				|| x >= 4 && x < 160 && y >= 58 && y < height - 32;
+		var page = getLinkedDocument();
+		var viewportHeight = page == null ? height : page.getViewportSize().height();
+		return x >= 164 && y >= 34 && y < viewportHeight - 32
+				|| x >= 4 && x < 160 && y >= 58 && y < viewportHeight - 32;
+	}
+
+	private boolean dispatchScaleOrFooterActionAt(double x, double y, String actualAction) {
+		var page = getLinkedDocument();
+		if (page == null) {
+			return false;
+		}
+		var viewport = page.getViewportSize();
+		if (y >= 7 && y < 27) {
+			if (x >= viewport.width() - 192 && x < viewport.width() - 172
+					&& !"ui-zoom-in".equals(actualAction)) {
+				adjustEditorUiScale(1);
+				return true;
+			}
+			if (x >= viewport.width() - 168 && x < viewport.width() - 148
+					&& !"ui-zoom-out".equals(actualAction)) {
+				adjustEditorUiScale(-1);
+				return true;
+			}
+		}
+		if (y < viewport.height() - 25 || y >= viewport.height() - 5) {
+			return false;
+		}
+		if (x >= 8 && x < 66 && !"connections".equals(actualAction)) {
+			canvas.toggleConnectionMode();
+		} else if (x >= 70 && x < 116 && !"exclusive".equals(actualAction)) {
+			canvas.toggleExclusiveConnection();
+		} else if (x >= 120 && x < 166 && !"direction".equals(actualAction)) {
+			canvas.toggleBidirectional();
+		} else if (x >= 170 && x < 270 && !"preview".equals(actualAction)) {
+			canvas.cyclePreviewState();
+		} else {
+			return false;
+		}
+		refreshLabels(page);
+		return true;
 	}
 
 	private Element closestAttribute(Object target, String attribute) {

@@ -129,9 +129,12 @@ html, body {
 	background: var(--bedrock-green);
 }
 #help-editor {
-	right: 150px;
+	right: 196px;
 	width: 20px;
 }
+#ui-zoom-in { right: 172px; width: 20px; }
+#ui-zoom-out { right: 148px; width: 20px; }
+#ui-zoom-in, #ui-zoom-out { padding: 0; }
 #save-editor:hover { background: var(--bedrock-green-hover); }
 #close-editor { right: 8px; width: 42px; border-color: #c65f58; background: #623632; }
 #close-editor:hover { border-color: #e1766e; background: #754039; }
@@ -261,18 +264,16 @@ html, body {
 	pointer-events: none;
 }
 .canvas-node-outline {
-	border: 2px solid var(--bedrock-green-bright);
+	border: 1px solid var(--bedrock-green-bright);
 	border-radius: 23%;
 }
 .canvas-node-outline.hovered { border-color: #eef3f4; }
-.canvas-node-outline.selected { border-width: 2px; }
-.canvas-node-outline.highlighted { border-color: var(--bedrock-accent-light); box-shadow: 0 0 4px var(--bedrock-accent-light); }
-.canvas-node-outline.highlighted.hovered { border-color: #eef3f4; }
-.canvas-node-outline.connecting { border-width: 1px; box-shadow: none; }
-.canvas-node-outline.selected.hovered, .canvas-node-outline.selected.connecting { border-color: var(--bedrock-green-bright); }
+.canvas-node-outline.selected, .canvas-node-outline.connecting {
+	background: var(--bedrock-node-selection-overlay, rgba(60, 133, 39, .14));
+}
 .canvas-selection-box {
-	border: 1.5px solid var(--bedrock-green-bright);
-	border-radius: 9px;
+	border: 1px solid var(--bedrock-green-bright);
+	border-radius: 0;
 	background: var(--bedrock-selection-overlay, rgba(60, 133, 39, .3));
 }
 #status { position: absolute; left: 280px; right: 108px; top: 10px; white-space: nowrap; overflow: hidden; color: var(--bedrock-text); text-align: center; pointer-events: none; }
