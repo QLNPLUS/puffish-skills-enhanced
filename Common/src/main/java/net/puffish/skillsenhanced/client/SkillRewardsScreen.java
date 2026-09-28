@@ -8,6 +8,7 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
 import net.puffish.skillsenhanced.editor.EditorDocument;
+import net.puffish.skillsenhanced.editor.RewardDefaults;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -157,14 +158,12 @@ public final class SkillRewardsScreen extends Screen {
 		if (!saveCurrent()) {
 			return;
 		}
-		var reward = new JsonObject();
-		reward.addProperty("type", "puffish_skills:command");
-		reward.add("data", new JsonObject());
+		var reward = RewardDefaults.create("puffish_skills:command", document.getNamespace(), document.getCategoryId());
 		document.addRewardByDefinitionId(skillId, reward);
 		selectedIndex = document.getRewardsByDefinitionId(skillId).size() - 1;
 		forceRawEditor = false;
 		scrollOffset = Math.max(0, selectedIndex - 8);
-		error = "填写命令奖励，或切换奖励类型";
+		error = "已创建可直接修改的命令奖励模板";
 		init();
 	}
 
@@ -215,14 +214,7 @@ public final class SkillRewardsScreen extends Screen {
 		}
 		if (!rawMode) {
 			var current = document.getRewardsByDefinitionId(skillId).get(selectedIndex).deepCopy();
-			current.addProperty("type", selectedType);
-			var data = current.has("data") && current.get("data").isJsonObject()
-					? current.getAsJsonObject("data") : new JsonObject();
-			for (var key : List.of("attribute", "value", "operation", "command", "unlock_command", "lock_command",
-					"category", "points", "objective", "tag")) {
-				data.remove(key);
-			}
-			current.add("data", data);
+			current = RewardDefaults.withType(current, selectedType, document.getNamespace(), document.getCategoryId());
 			document.setRewardByDefinitionId(skillId, selectedIndex, current);
 		}
 		init();
@@ -339,7 +331,8 @@ public final class SkillRewardsScreen extends Screen {
 				context.drawTextWithShadow(textRenderer, Text.literal("操作: addition / multiply_base / multiply_total"), 174, 250, 0xffaeb7c2);
 			}
 		}
-		context.drawTextWithShadow(textRenderer, Text.literal(error), 174, height - 54, error.startsWith("已更新") || error.isBlank() ? 0xffaeb7c2 : 0xffffb0a6);
+		context.drawTextWithShadow(textRenderer, Text.literal(error), 174, height - 54,
+				error.startsWith("已") || error.isBlank() ? 0xffaeb7c2 : 0xffffb0a6);
 		super.render(context, mouseX, mouseY, delta);
 	}
 

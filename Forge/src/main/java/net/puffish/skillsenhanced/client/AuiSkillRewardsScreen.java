@@ -6,6 +6,7 @@ import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
 import net.minecraft.client.gui.screen.Screen;
 import net.puffish.skillsenhanced.editor.EditorDocument;
+import net.puffish.skillsenhanced.editor.RewardDefaults;
 
 /** List and JSON detail editor for built-in or extension-provided skill rewards. */
 final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
@@ -59,7 +60,7 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 			for (var quickType : QUICK_TYPES) {
 				html.append(rewardTypeButton(quickType[0], quickType[1], currentType.equals(quickType[0])));
 			}
-			html.append("</div><p class=\"hint reward-type-hint\">当前类型：")
+			html.append("</div><p class=\"hint reward-type-hint\">选择类型会填入一份可保存、可直接修改的默认 JSON。当前类型：")
 					.append(escapeHtml(currentType.isBlank() ? "未设置" : currentType))
 					.append("。第三方类型可直接编辑 JSON 的 type 字段。</p>")
 				.append(textArea("reward-json", "当前奖励 JSON", reward.toString(), "code"))
@@ -120,9 +121,7 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 
 	private void addReward(Document page) {
 		if (!saveCurrent(page)) return;
-		var reward = new JsonObject();
-		reward.addProperty("type", "puffish_skills:command");
-		reward.add("data", new JsonObject());
+		var reward = RewardDefaults.create("puffish_skills:command", editor.getNamespace(), editor.getCategoryId());
 		editor.addRewardByDefinitionId(definitionId, reward);
 		selectedIndex = editor.getRewardsByDefinitionId(definitionId).size() - 1;
 		populatePage(page);
@@ -137,7 +136,11 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 			return;
 		}
 		var reward = rewards.get(selectedIndex);
-		reward.addProperty("type", type);
+		if (type.equals(stringAt(reward, "type", ""))) {
+			populatePage(page);
+			return;
+		}
+		reward = RewardDefaults.withType(reward, type, editor.getNamespace(), editor.getCategoryId());
 		editor.setRewardByDefinitionId(definitionId, selectedIndex, reward);
 		populatePage(page);
 	}

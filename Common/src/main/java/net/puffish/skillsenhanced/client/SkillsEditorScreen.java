@@ -728,10 +728,9 @@ public final class SkillsEditorScreen extends Screen {
 			}
 			if (hovered) {
 				var accent = document.isRootSkill(skillId) ? 0xfff6d66b : 0xffffffff;
-				drawLine(context, pointX - frameSize, pointY - frameSize, pointX + frameSize, pointY - frameSize, 1, accent);
-				drawLine(context, pointX - frameSize, pointY + frameSize, pointX + frameSize, pointY + frameSize, 1, accent);
-				drawLine(context, pointX - frameSize, pointY - frameSize, pointX - frameSize, pointY + frameSize, 1, accent);
-				drawLine(context, pointX + frameSize, pointY - frameSize, pointX + frameSize, pointY + frameSize, 1, accent);
+				var radius = Math.max(4, Math.min(9, frameSize / 2));
+				drawRoundedOutline(context, pointX, pointY, frameSize + 2, radius + 2, 2, 0xff171a1c);
+				drawRoundedOutline(context, pointX, pointY, frameSize, radius, 2, accent);
 			}
 		}
 	}
@@ -750,14 +749,52 @@ public final class SkillsEditorScreen extends Screen {
 	private void drawHighlightFrame(DrawContext context, int x, int y, int halfSize) {
 		var outer = halfSize + 4;
 		var inner = halfSize + 2;
-		drawLine(context, x - outer, y - outer, x + outer, y - outer, 3, 0xff173b10);
-		drawLine(context, x - outer, y + outer, x + outer, y + outer, 3, 0xff173b10);
-		drawLine(context, x - outer, y - outer, x - outer, y + outer, 3, 0xff173b10);
-		drawLine(context, x + outer, y - outer, x + outer, y + outer, 3, 0xff173b10);
-		drawLine(context, x - inner, y - inner, x + inner, y - inner, 2, 0xffa5f36b);
-		drawLine(context, x - inner, y + inner, x + inner, y + inner, 2, 0xffa5f36b);
-		drawLine(context, x - inner, y - inner, x - inner, y + inner, 2, 0xffa5f36b);
-		drawLine(context, x + inner, y - inner, x + inner, y + inner, 2, 0xffa5f36b);
+		var radius = Math.max(5, Math.min(12, halfSize / 2));
+		drawRoundedOutline(context, x, y, outer, radius + 2, 3, 0xff173b10);
+		drawRoundedOutline(context, x, y, inner, radius, 2, 0xffa5f36b);
+	}
+
+	private void drawRoundedOutline(DrawContext context, int centerX, int centerY, int halfSize,
+			int cornerRadius, int thickness, int color) {
+		cornerRadius = Math.max(0, Math.min(cornerRadius, halfSize));
+		thickness = Math.max(1, Math.min(thickness, halfSize));
+		var size = halfSize * 2 + 1;
+		var left = centerX - halfSize;
+		var top = centerY - halfSize;
+		var innerSize = size - thickness * 2;
+		var innerRadius = Math.max(0, cornerRadius - thickness);
+		for (int row = 0; row < size; row++) {
+			var outerInset = roundedCornerInset(row, size, cornerRadius);
+			var xStart = left + outerInset;
+			var xEnd = left + size - outerInset;
+			var y = top + row;
+			if (row < thickness || row >= size - thickness || innerSize <= 0) {
+				context.fill(xStart, y, xEnd, y + 1, color);
+				continue;
+			}
+			var innerInset = roundedCornerInset(row - thickness, innerSize, innerRadius);
+			var innerLeft = left + thickness + innerInset;
+			var innerRight = left + size - thickness - innerInset;
+			if (innerLeft <= xStart || innerRight >= xEnd || innerLeft >= innerRight) {
+				context.fill(xStart, y, xEnd, y + 1, color);
+			} else {
+				context.fill(xStart, y, innerLeft, y + 1, color);
+				context.fill(innerRight, y, xEnd, y + 1, color);
+			}
+		}
+	}
+
+	private int roundedCornerInset(int row, int size, int radius) {
+		if (radius <= 0) {
+			return 0;
+		}
+		var edgeDepth = Math.min(row, size - 1 - row);
+		if (edgeDepth >= radius) {
+			return 0;
+		}
+		var distance = radius - edgeDepth - 0.5;
+		var inset = radius - Math.sqrt(Math.max(0.0, radius * radius - distance * distance));
+		return Math.max(0, (int) Math.ceil(inset));
 	}
 
 	private void drawSelectionBox(DrawContext context) {
