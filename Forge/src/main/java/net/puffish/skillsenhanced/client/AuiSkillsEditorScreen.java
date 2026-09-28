@@ -9,6 +9,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.puffish.skillsenhanced.editor.EditorDocument;
+import net.puffish.skillsenhanced.client.CategoryActions;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.function.Consumer;
@@ -17,6 +18,7 @@ import java.util.function.Consumer;
 public final class AuiSkillsEditorScreen extends ApricityScreen {
 	private final EditorDocument document;
 	private final Consumer<EditorDocument> saveHandler;
+	private final CategoryActions categoryActions;
 	private final SkillsEditorScreen canvas;
 	private boolean graphInputCaptured;
 	private Document boundDocument;
@@ -27,12 +29,14 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	private String lastConnectionType;
 	private String lastConnectionDirection;
 	private String lastPreview;
+	private boolean categoryMenuOpen;
 
-	public AuiSkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler) {
+	public AuiSkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler, CategoryActions categoryActions) {
 		super("screens/skills_editor.html");
 		this.document = document;
 		this.saveHandler = saveHandler;
-		this.canvas = new SkillsEditorScreen(document, saveHandler, true);
+		this.categoryActions = categoryActions;
+		this.canvas = new SkillsEditorScreen(document, saveHandler, true, categoryActions);
 	}
 
 	@Override
@@ -42,7 +46,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		canvas.prepareExternalScreen(MinecraftClient.getInstance(), width, height, this);
 		var page = getLinkedDocument();
 		if (page == null) {
-			MinecraftClient.getInstance().setScreen(new SkillsEditorScreen(document, saveHandler));
+			MinecraftClient.getInstance().setScreen(new SkillsEditorScreen(document, saveHandler, false, categoryActions));
 			return;
 		}
 		populatePage(page);
@@ -77,6 +81,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			title.setTextContent(canvas.getEditorTitle());
 		}
 		populateDefinitionRows(page);
+		populateCategoryMenu(page);
 		refreshLabels(page);
 	}
 
@@ -107,6 +112,14 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 				populatePage(getLinkedDocument());
 			}
 			case "category" -> canvas.openCategoryProperties();
+			case "new-category" -> canvas.openCreateCategory();
+			case "toggle-category-menu" -> toggleCategoryMenu(getLinkedDocument());
+			case "select-category" -> {
+				canvas.selectCategory(actionElement.getAttribute("data-category"));
+				categoryMenuOpen = false;
+				populateCategoryMenu(getLinkedDocument());
+			}
+			case "import-category" -> canvas.importSelectedCategory();
 			case "connections" -> canvas.toggleConnectionMode();
 			case "exclusive" -> canvas.toggleExclusiveConnection();
 			case "direction" -> canvas.toggleBidirectional();
@@ -194,6 +207,54 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		if (count != null) {
 			count.setTextContent(Integer.toString(document.getDefinitionIds().size()));
 		}
+	}
+
+	public void setAvailableCategories(java.util.List<String> categories) {
+		canvas.setAvailableCategories(categories);
+		var page = getLinkedDocument();
+		if (page != null) {
+			populateCategoryMenu(page);
+			refreshLabels(page);
+		}
+	}
+
+	private void populateCategoryMenu(Document page) {
+		if (page == null) {
+			return;
+		}
+		var toggle = page.getElementById("category-picker-toggle");
+		if (toggle != null) {
+			var selected = canvas.getSelectedCategory();
+			toggle.setTextContent(selected == null ? "选择分类 ▾" : selected + " ▾");
+		}
+		var menu = page.getElementById("category-menu");
+		if (menu == null) {
+			return;
+		}
+		var html = new StringBuilder();
+		for (var category : canvas.getAvailableCategories()) {
+			html.append("<button type=\"button\" class=\"category-option\" data-action=\"select-category\" data-category=\"")
+					.append(escapeHtml(category)).append("\">")
+					.append(escapeHtml(category.equals(canvas.getSelectedCategory()) ? "✓  " + category : category))
+					.append("</button>");
+		}
+		if (html.isEmpty()) {
+			html.append("<div class=\"category-option\">尚未找到可用分类</div>");
+		}
+		menu.setInnerHTML(html.toString());
+		menu.setInlineStyleProperty("display", categoryMenuOpen ? "block" : "none");
+	}
+
+	private void toggleCategoryMenu(Document page) {
+		if (page == null) {
+			return;
+		}
+		var menu = page.getElementById("category-menu");
+		if (menu == null) {
+			return;
+		}
+		categoryMenuOpen = !categoryMenuOpen;
+		menu.setInlineStyleProperty("display", categoryMenuOpen ? "block" : "none");
 	}
 
 	private void refreshLabels(Document page) {

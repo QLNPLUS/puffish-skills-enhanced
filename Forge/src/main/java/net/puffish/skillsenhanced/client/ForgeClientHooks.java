@@ -1,5 +1,7 @@
 package net.puffish.skillsenhanced.client;
 
+import com.google.gson.JsonParser;
+
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.text.Text;
 import net.minecraft.client.gui.screen.Screen;
@@ -10,11 +12,28 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.InvocationTargetException;
+import java.util.ArrayList;
 import java.util.function.Consumer;
 
 public final class ForgeClientHooks {
 	private static final Logger LOGGER = LoggerFactory.getLogger("PufferfishSkillsEnhanced");
 	private static final String AUI_SCREEN = "net.puffish.skillsenhanced.client.AuiSkillsEditorScreen";
+	private static final CategoryActions CATEGORY_ACTIONS = new CategoryActions() {
+		@Override
+		public void requestCategories() {
+			SkillsEditorNetwork.requestCategories();
+		}
+
+		@Override
+		public void importCategory(EditorDocument currentDocument, String namespace, String categoryId) {
+			SkillsEditorNetwork.importCategory(currentDocument, namespace, categoryId);
+		}
+
+		@Override
+		public void createCategory(EditorDocument currentDocument, String namespace, String categoryId) {
+			SkillsEditorNetwork.createCategory(currentDocument, namespace, categoryId);
+		}
+	};
 
 	private ForgeClientHooks() { }
 
@@ -23,7 +42,9 @@ public final class ForgeClientHooks {
 			var document = EditorDocument.fromJson(json);
 			var client = MinecraftClient.getInstance();
 			var auiScreen = ModList.get().isLoaded("apricityui") ? createAuiScreen(document) : null;
-			client.setScreen(auiScreen != null ? auiScreen : new SkillsEditorScreen(document, SkillsEditorNetwork::save));
+			client.setScreen(auiScreen != null ? auiScreen
+					: new SkillsEditorScreen(document, SkillsEditorNetwork::save, false, CATEGORY_ACTIONS));
+			SkillsEditorNetwork.requestCategories();
 		} catch (RuntimeException exception) {
 			var client = MinecraftClient.getInstance();
 			if (client.player != null) {
@@ -32,11 +53,37 @@ public final class ForgeClientHooks {
 		}
 	}
 
+	public static void setCategories(String json) {
+		try {
+			var array = JsonParser.parseString(json).getAsJsonArray();
+			var categories = new ArrayList<String>();
+			for (var entry : array) {
+				if (entry.isJsonPrimitive() && entry.getAsJsonPrimitive().isString()) {
+					categories.add(entry.getAsString());
+				}
+			}
+			MinecraftClient.getInstance().execute(() -> {
+				var screen = MinecraftClient.getInstance().currentScreen;
+				if (screen instanceof SkillsEditorScreen editor) {
+					editor.setAvailableCategories(categories);
+				} else if (screen != null && screen.getClass().getName().equals(AUI_SCREEN)) {
+					try {
+						screen.getClass().getMethod("setAvailableCategories", java.util.List.class).invoke(screen, categories);
+					} catch (ReflectiveOperationException exception) {
+						LOGGER.warn("Could not update the AUI category selector", exception);
+					}
+				}
+			});
+		} catch (RuntimeException exception) {
+			LOGGER.warn("Could not parse the available skill category list", exception);
+		}
+	}
+
 	private static Screen createAuiScreen(EditorDocument document) {
 		try {
 			var screenClass = Class.forName(AUI_SCREEN, true, ForgeClientHooks.class.getClassLoader());
-			var constructor = screenClass.getConstructor(EditorDocument.class, Consumer.class);
-			return (Screen) constructor.newInstance(document, (Consumer<EditorDocument>) SkillsEditorNetwork::save);
+			var constructor = screenClass.getConstructor(EditorDocument.class, Consumer.class, CategoryActions.class);
+			return (Screen) constructor.newInstance(document, (Consumer<EditorDocument>) SkillsEditorNetwork::save, CATEGORY_ACTIONS);
 		} catch (ReflectiveOperationException | LinkageError exception) {
 			var cause = exception instanceof InvocationTargetException invocation && invocation.getCause() != null
 					? invocation.getCause() : exception;

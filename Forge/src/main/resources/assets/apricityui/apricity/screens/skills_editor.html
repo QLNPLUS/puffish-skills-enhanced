@@ -11,6 +11,12 @@
 	<header id="toolbar">
 		<button id="add-skill" class="toolbar-button" type="button" data-action="create-skill">新增技能</button>
 		<button id="category-settings" class="toolbar-button" type="button" data-action="category">分类设置</button>
+		<button id="create-category" class="toolbar-button" type="button" data-action="new-category">新建分类</button>
+		<div id="category-picker">
+			<button id="category-picker-toggle" class="toolbar-button" type="button" data-action="toggle-category-menu">选择分类 ▾</button>
+			<div id="category-menu" class="category-menu"></div>
+		</div>
+		<button id="import-category" class="toolbar-button" type="button" data-action="import-category">导入分类</button>
 		<div id="editor-title"></div>
 		<button id="save-editor" class="toolbar-button" type="button" data-action="save">保存并重载</button>
 		<button id="close-editor" class="toolbar-button" type="button" data-action="close">关闭</button>

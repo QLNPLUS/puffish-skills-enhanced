@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Objects;
@@ -69,6 +70,37 @@ public final class EditorStore {
 			}
 		}
 		return new EditorDocument(namespace, categoryId, category, definitions, skills, connections, optional);
+	}
+
+	public static List<String> listCategories(MinecraftServer server) throws IOException {
+		var categories = new LinkedHashSet<String>();
+		var resources = server.getResourceManager();
+		for (var entry : resources.findResources("puffish_skills", candidate -> candidate.getPath().equals("config.json")).entrySet()) {
+			var config = readResourceObject(entry.getValue(), "config.json");
+			if (!config.has("categories") || !config.get("categories").isJsonArray()) {
+				continue;
+			}
+			var namespace = entry.getKey().getNamespace();
+			for (var element : config.getAsJsonArray("categories")) {
+				if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
+					continue;
+				}
+				var categoryId = element.getAsString();
+				try {
+					validateNamespace(namespace);
+					validateCategoryId(categoryId);
+					if (resources.getResource(id(namespace,
+							"puffish_skills/categories/" + categoryId + "/category.json")).isPresent()) {
+						categories.add(namespace + ":" + categoryId);
+					}
+				} catch (IOException ignored) {
+					// Ignore invalid IDs in unrelated data packs; the editor cannot import them safely.
+				}
+			}
+		}
+		var result = new ArrayList<>(categories);
+		result.sort(String::compareTo);
+		return result;
 	}
 
 	public static CompletableFuture<Void> save(EditorDocument document, MinecraftServer server) throws IOException {

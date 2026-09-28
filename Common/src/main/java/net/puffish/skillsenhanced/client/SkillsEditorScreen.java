@@ -15,20 +15,22 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.function.Consumer;
 import java.lang.reflect.InvocationTargetException;
+import java.util.List;
 
 /** In-game node canvas for editing a Pufferfish's Skills category. */
 public final class SkillsEditorScreen extends Screen {
 	private static final Identifier WIDGETS_TEXTURE = Identifier.of("minecraft", "textures/gui/advancements/widgets.png");
 	private static final float DRAG_OVERLAY_Z = 200.0f;
 	private static final int SIDEBAR_WIDTH = 164;
-	private static final int SIDEBAR_LIST_TOP = 68;
-	private static final int SIDEBAR_ROW_HEIGHT = 40;
+	private static final int SIDEBAR_LIST_TOP = 70;
+	private static final int SIDEBAR_ROW_HEIGHT = 38;
 	private static final int CANVAS_TOP = 34;
 	private static final int CANVAS_BOTTOM = 32;
 	private static final String[] PREVIEW_STATES = {"锁定", "可用", "可购买", "已解锁", "排斥"};
 
 	private final EditorDocument document;
 	private final Consumer<EditorDocument> saveHandler;
+	private final CategoryActions categoryActions;
 	private final boolean externalChrome;
 	private Screen returnScreen;
 	private double panX;
@@ -53,17 +55,26 @@ public final class SkillsEditorScreen extends Screen {
 	private double paletteDragStartX;
 	private double paletteDragStartY;
 	private boolean paletteDragMoved;
+	private List<String> availableCategories = List.of();
+	private String selectedCategory;
 
 	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler) {
-		this(document, saveHandler, false);
+		this(document, saveHandler, false, null);
 	}
 
 	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler, boolean externalChrome) {
+		this(document, saveHandler, externalChrome, null);
+	}
+
+	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler, boolean externalChrome,
+			CategoryActions categoryActions) {
 		super(Text.literal("技能树编辑器"));
 		this.document = document;
 		this.saveHandler = saveHandler;
 		this.externalChrome = externalChrome;
+		this.categoryActions = categoryActions;
 		this.returnScreen = this;
+		this.selectedCategory = qualifiedCategory(document.getNamespace(), document.getCategoryId());
 	}
 
 	@Override
@@ -76,6 +87,12 @@ public final class SkillsEditorScreen extends Screen {
 				.dimensions(8, 7, 68, 20).build());
 		addDrawableChild(ButtonWidget.builder(Text.literal("分类设置"), button -> openScreen(new CategoryPropertiesScreen(document, this)))
 				.dimensions(80, 7, 72, 20).build());
+		addDrawableChild(ButtonWidget.builder(Text.literal("新建分类"), button -> openCreateCategory())
+				.dimensions(158, 7, 72, 20).build());
+		addDrawableChild(ButtonWidget.builder(Text.literal(categoryPickerLabel()), button -> openCategoryPicker())
+				.dimensions(234, 7, 144, 20).build());
+		addDrawableChild(ButtonWidget.builder(Text.literal("导入分类"), button -> importSelectedCategory())
+				.dimensions(382, 7, 68, 20).build());
 		var footerButtonTop = height - CANVAS_BOTTOM + 7;
 		addDrawableChild(ButtonWidget.builder(Text.literal(connectionMode ? "结束连线" : "连线"), button -> {
 			connectionMode = !connectionMode;
@@ -161,6 +178,82 @@ public final class SkillsEditorScreen extends Screen {
 
 	public String getEditorTitle() {
 		return document.getTitle() + "  [" + document.getNamespace() + ":" + document.getCategoryId() + "]";
+	}
+
+	public List<String> getAvailableCategories() {
+		return availableCategories;
+	}
+
+	public String getSelectedCategory() {
+		return selectedCategory;
+	}
+
+	public void setAvailableCategories(List<String> categories) {
+		availableCategories = List.copyOf(categories);
+		if (!availableCategories.contains(selectedCategory)) {
+			var current = qualifiedCategory(document.getNamespace(), document.getCategoryId());
+			selectedCategory = availableCategories.contains(current) ? current : availableCategories.stream().findFirst().orElse(null);
+		}
+		if (!externalChrome && client != null && client.currentScreen == this) {
+			init();
+		}
+	}
+
+	public void selectCategory(String category) {
+		if (availableCategories.contains(category)) {
+			selectedCategory = category;
+		}
+	}
+
+	public void requestCategories() {
+		if (categoryActions != null) {
+			categoryActions.requestCategories();
+		}
+	}
+
+	public void openCreateCategory() {
+		if (categoryActions == null) {
+			status = "分类管理需要连接到服务端";
+			return;
+		}
+		openScreen(new CategoryCreateScreen(document, this, categoryActions));
+	}
+
+	public void openCategoryPicker() {
+		if (availableCategories.isEmpty()) {
+			requestCategories();
+			status = "正在读取可用分类…";
+			return;
+		}
+		openScreen(new CategoryPickerScreen(this, availableCategories, selectedCategory, this::selectCategory));
+	}
+
+	public void importSelectedCategory() {
+		if (categoryActions == null) {
+			status = "分类管理需要连接到服务端";
+			return;
+		}
+		if (selectedCategory == null || selectedCategory.isBlank()) {
+			requestCategories();
+			status = "请先选择要导入的分类";
+			return;
+		}
+		var separator = selectedCategory.indexOf(':');
+		if (separator <= 0 || separator == selectedCategory.length() - 1) {
+			status = "分类标识格式无效：" + selectedCategory;
+			return;
+		}
+		categoryActions.importCategory(document, selectedCategory.substring(0, separator),
+				selectedCategory.substring(separator + 1));
+		status = "正在保存当前分类并导入 " + selectedCategory + "…";
+	}
+
+	private String categoryPickerLabel() {
+		return selectedCategory == null ? "选择分类 ▾" : selectedCategory + " ▾";
+	}
+
+	private static String qualifiedCategory(String namespace, String categoryId) {
+		return namespace + ":" + categoryId;
 	}
 
 	public void toggleConnectionMode() {
@@ -254,7 +347,7 @@ public final class SkillsEditorScreen extends Screen {
 		drawSkillSidebar(context, mouseX, mouseY);
 
 		context.fill(0, 0, width, CANVAS_TOP, 0xff242832);
-		context.drawTextWithShadow(textRenderer, Text.literal(getEditorTitle()), 408, 12, 0xffeeeeee);
+		context.drawTextWithShadow(textRenderer, Text.literal(getEditorTitle()), 460, 12, 0xffeeeeee);
 		context.fill(0, height - CANVAS_BOTTOM, width, height, 0xff242832);
 		var footerStatusCenter = (SIDEBAR_WIDTH + 10 + width - 74) / 2;
 		context.drawCenteredTextWithShadow(textRenderer, Text.literal(status), footerStatusCenter, height - 21, 0xffeeeeee);
@@ -284,6 +377,11 @@ public final class SkillsEditorScreen extends Screen {
 		var maxScroll = Math.max(0, definitionIds.size() - visibleRows);
 		sidebarScroll = Math.max(0, Math.min(sidebarScroll, maxScroll));
 		flushRenderBuffers(context);
+		var matrices = context.getMatrices();
+		matrices.push();
+		// AUI rows are rendered into the depth buffer before this native overlay.
+		// Raise the frame above the opaque row while leaving the item icon above it.
+		matrices.translate(0.0, 0.0, 120.0);
 		for (int row = 0; row < visibleRows; row++) {
 			var index = sidebarScroll + row;
 			if (index >= definitionIds.size()) {
@@ -291,9 +389,10 @@ public final class SkillsEditorScreen extends Screen {
 			}
 			var definitionId = definitionIds.get(index);
 			var rowY = SIDEBAR_LIST_TOP + row * SIDEBAR_ROW_HEIGHT;
-			drawDefinitionFrame(context, definitionId, 24, rowY + 20, 0.72f);
+			drawDefinitionFrame(context, definitionId, 24, rowY + 18, 0.72f);
 		}
 		context.draw();
+		matrices.pop();
 		for (int row = 0; row < visibleRows; row++) {
 			var index = sidebarScroll + row;
 			if (index >= definitionIds.size()) {
@@ -301,7 +400,7 @@ public final class SkillsEditorScreen extends Screen {
 			}
 			var definitionId = definitionIds.get(index);
 			var rowY = SIDEBAR_LIST_TOP + row * SIDEBAR_ROW_HEIGHT;
-			drawIcon(context, definitionId, 24, rowY + 20, 0.72f);
+			drawIcon(context, definitionId, 24, rowY + 18, 0.72f);
 		}
 		flushRenderBuffers(context);
 	}
