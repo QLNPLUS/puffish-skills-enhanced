@@ -40,7 +40,7 @@ final class EditorHelpScreen extends Screen {
 		var bottom = height / 2 + 120;
 		context.fill(left - 4, top - 4, right + 4, bottom + 4, 0x99000000);
 		context.fill(left, top, right, bottom, 0xff202428);
-		context.fill(left, top, right, top + 3, 0xff3c8527);
+		context.fill(left, top, right, top + 3, EditorTheme.current().primaryArgb());
 		context.fill(left + 12, top + 34, right - 12, top + 35, 0xff41494e);
 		context.drawCenteredTextWithShadow(textRenderer, title, width / 2, top + 12, 0xffffffff);
 		var y = top + 48;

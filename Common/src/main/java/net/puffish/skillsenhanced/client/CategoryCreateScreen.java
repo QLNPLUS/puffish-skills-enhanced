@@ -66,7 +66,7 @@ final class CategoryCreateScreen extends Screen {
 		var left = (width - panelWidth) / 2;
 		var top = (height - 152) / 2;
 		context.fill(left, top, left + panelWidth, top + 152, 0xff20262d);
-		context.fill(left, top, left + panelWidth, top + 2, 0xff65b742);
+		context.fill(left, top, left + panelWidth, top + 2, EditorTheme.current().brightArgb());
 		context.drawCenteredTextWithShadow(textRenderer, title, width / 2, top + 12, 0xffffffff);
 		context.drawTextWithShadow(textRenderer, EditorLanguage.text("命名空间"), left + 12, top + 54, 0xffd4dadd);
 		context.drawTextWithShadow(textRenderer, EditorLanguage.text("分类 ID"), left + 12, top + 84, 0xffd4dadd);

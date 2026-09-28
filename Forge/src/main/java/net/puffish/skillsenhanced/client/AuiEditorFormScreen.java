@@ -81,6 +81,12 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 		var window = page.getElementById("form-window");
 		if (window != null) {
 			window.setInlineStyleProperty("width", panelWidth() + "px");
+			var theme = EditorTheme.current();
+			window.setInlineStyleProperty("--bedrock-green", theme.primaryCss());
+			window.setInlineStyleProperty("--bedrock-green-bright", theme.brightCss());
+			window.setInlineStyleProperty("--bedrock-green-hover", theme.hoverCss());
+			window.setInlineStyleProperty("--bedrock-selected-bg", theme.selectedCss());
+			window.setInlineStyleProperty("--bedrock-accent-light", theme.lightCss());
 		}
 		buildForm(page);
 		if (boundDocument != page) {

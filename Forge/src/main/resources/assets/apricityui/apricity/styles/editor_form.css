@@ -23,6 +23,8 @@ html, body {
 	--bedrock-muted: #b4bdc1;
 	--bedrock-green: #3c8527;
 	--bedrock-green-bright: #65b742;
+	--bedrock-green-hover: #4b9a32;
+	--bedrock-selected-bg: #2b452b;
 	--bedrock-error: #ff7770;
 }
 
@@ -121,8 +123,8 @@ button {
 
 button:hover { background: #4b5559; border-color: var(--bedrock-green-bright); }
 button:active { background: #252a2d; transform: translateY(1px); }
-button.primary { border-color: #64a94b; background: var(--bedrock-green); color: #ffffff; }
-button.primary:hover { background: #4b9a32; }
+button.primary { border-color: var(--bedrock-green-bright); background: var(--bedrock-green); color: #ffffff; }
+button.primary:hover { background: var(--bedrock-green-hover); }
 button.danger { border-color: #c65f58; background: #623632; }
 button[disabled] { color: #7f888c; border-color: #454c50; background: #292e31; }
 
@@ -147,10 +149,10 @@ button[disabled] { color: #7f888c; border-color: #454c50; background: #292e31; }
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
-.reward-entry.selected { border-color: var(--bedrock-green-bright); background: #2b452b; }
+.reward-entry.selected { border-color: var(--bedrock-green-bright); background: var(--bedrock-selected-bg); }
 .reward-type-row { margin: 2px 0; }
 .reward-type { min-width: 42px; }
-.reward-type.selected { border-color: var(--bedrock-green-bright); background: #2b452b; }
+.reward-type.selected { border-color: var(--bedrock-green-bright); background: var(--bedrock-selected-bg); }
 .reward-type-hint { margin: 2px 0 4px; }
 .reward-detail .field-row { align-items: flex-start; flex-direction: column; }
 .reward-detail .field-label { flex-basis: auto; }

@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -98,6 +99,9 @@ public final class SkillsEditorScreen extends Screen {
 	@Override
 	protected void init() {
 		clearChildren();
+		if (client != null) {
+			EditorTheme.loadIfNeeded(client.runDirectory.toPath());
+		}
 		if (externalChrome) {
 			return;
 		}
@@ -132,6 +136,11 @@ public final class SkillsEditorScreen extends Screen {
 			previewState = (previewState + 1) % PREVIEW_STATES.length;
 			button.setMessage(EditorLanguage.text("预览: " + PREVIEW_STATES[previewState]));
 		}).dimensions(170, footerButtonTop, 72, 20).build());
+		var themes = EditorTheme.ColorTheme.values();
+		for (var i = 0; i < themes.length; i++) {
+			var theme = themes[i];
+			addDrawableChild(new ThemeColorButton(width - 54 + i * 12, height - 21, theme, () -> selectTheme(theme.id())));
+		}
 		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("?"), button -> openHelp())
 				.dimensions(width - 180, 7, 30, 20).build());
 		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存并重载"), button -> save())
@@ -156,7 +165,14 @@ public final class SkillsEditorScreen extends Screen {
 		this.textRenderer = client.textRenderer;
 		this.width = width;
 		this.height = height;
+		EditorTheme.loadIfNeeded(client.runDirectory.toPath());
 		this.returnScreen = returnScreen == null ? this : returnScreen;
+	}
+
+	public void selectTheme(String themeId) {
+		if (client != null) {
+			EditorTheme.select(themeId, client.runDirectory.toPath());
+		}
 	}
 
 	public String getStatus() {
@@ -306,9 +322,9 @@ public final class SkillsEditorScreen extends Screen {
 			var x = getX();
 			var y = getY();
 			var buttonColor = enabled
-					? (hovered ? 0xff4b9a32 : 0xff3d8528)
+					? (hovered ? EditorTheme.current().hoverArgb() : EditorTheme.current().primaryArgb())
 					: (hovered ? 0xff4b5559 : 0xff3a4145);
-			var borderColor = enabled ? 0xff64a94b : 0xff687176;
+			var borderColor = enabled ? EditorTheme.current().brightArgb() : 0xff687176;
 			context.fill(x, y, x + width, y + height, buttonColor);
 			context.fill(x, y, x + width, y + 1, borderColor);
 			context.fill(x, y, x + 1, y + height, borderColor);
@@ -316,6 +332,26 @@ public final class SkillsEditorScreen extends Screen {
 			context.fill(x, y + height - 1, x + width, y + height, 0xff151719);
 			context.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, getMessage(),
 					x + width / 2, y + (height - 8) / 2, 0xffffffff);
+		}
+	}
+
+	private static final class ThemeColorButton extends ButtonWidget {
+		private final EditorTheme.ColorTheme theme;
+
+		private ThemeColorButton(int x, int y, EditorTheme.ColorTheme theme, Runnable onPress) {
+			super(x, y, 10, 10, EditorLanguage.text("主题颜色：" + theme.label()), button -> onPress.run(), DEFAULT_NARRATION_SUPPLIER);
+			this.theme = theme;
+			setTooltip(Tooltip.of(EditorLanguage.text("主题颜色：" + theme.label())));
+		}
+
+		@Override
+		protected void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
+			var active = EditorTheme.current() == theme;
+			var border = active || isHovered() ? EditorTheme.current().brightArgb() : 0xff687176;
+			var buttonX = getX();
+			var buttonY = getY();
+			context.fill(buttonX, buttonY, buttonX + width, buttonY + height, border);
+			context.fill(buttonX + 2, buttonY + 2, buttonX + width - 2, buttonY + height - 2, theme.primaryArgb());
 		}
 	}
 
@@ -416,9 +452,9 @@ public final class SkillsEditorScreen extends Screen {
 		context.fill(0, 0, width, CANVAS_TOP, 0xff242832);
 		context.drawTextWithShadow(textRenderer, EditorLanguage.text(getEditorTitle()), 478, 12, 0xffeeeeee);
 		context.fill(0, height - CANVAS_BOTTOM, width, height, 0xff242832);
-		var footerStatusCenter = (SIDEBAR_WIDTH + 10 + width - 74) / 2;
+		var footerStatusCenter = (SIDEBAR_WIDTH + 10 + width - 110) / 2;
 		context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text(status), footerStatusCenter, height - 21, 0xffeeeeee);
-		context.drawTextWithShadow(textRenderer, EditorLanguage.text(getZoomLabel()), width - 52, height - 21, 0xffbbbbbb);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text(getZoomLabel()), width - 102, height - 21, 0xffbbbbbb);
 		super.render(context, mouseX, mouseY, delta);
 		if (!EditorOverlayNavigation.isRenderingBehind()) {
 			renderExternalOverlays(context, mouseX, mouseY);
@@ -526,7 +562,8 @@ public final class SkillsEditorScreen extends Screen {
 	private void drawSkillSidebar(DrawContext context, int mouseX, int mouseY) {
 		var bottom = Math.max(CANVAS_TOP, height - CANVAS_BOTTOM);
 		context.fill(0, CANVAS_TOP, SIDEBAR_WIDTH, bottom, 0xff171b22);
-		context.fill(SIDEBAR_WIDTH - 1, CANVAS_TOP, SIDEBAR_WIDTH, bottom, 0xffa99a68);
+		context.fill(SIDEBAR_WIDTH - 1, CANVAS_TOP, SIDEBAR_WIDTH, bottom, EditorTheme.current().brightArgb());
+		context.fill(8, 39, 10, 51, EditorTheme.current().brightArgb());
 		context.drawTextWithShadow(textRenderer, EditorLanguage.text("技能库"), 10, 40, 0xffffffff);
 		context.drawText(textRenderer, EditorLanguage.translate("拖入画布放置 · …编辑"), 10, 49, 0xffaeb7c2, false);
 		var definitionIds = document.getDefinitionIds();
@@ -547,8 +584,16 @@ public final class SkillsEditorScreen extends Screen {
 			var definitionId = definitionIds.get(index);
 			var rowY = SIDEBAR_LIST_TOP + row * SIDEBAR_ROW_HEIGHT;
 			var hovered = mouseX >= 4 && mouseX < SIDEBAR_WIDTH - 4 && mouseY >= rowY && mouseY < rowY + SIDEBAR_ROW_HEIGHT;
-			var fill = definitionId.equals(selectedPaletteDefinition) ? 0xff394453 : hovered ? 0xff303943 : 0xff252b34;
+			var selected = definitionId.equals(selectedPaletteDefinition);
+			var fill = selected ? EditorTheme.current().selectedArgb(0xff) : hovered ? 0xff303943 : 0xff252b34;
 			context.fill(5, rowY, SIDEBAR_WIDTH - 5, rowY + 36, fill);
+			if (selected) {
+				var accent = EditorTheme.current().brightArgb();
+				context.fill(5, rowY, SIDEBAR_WIDTH - 5, rowY + 1, accent);
+				context.fill(5, rowY + 35, SIDEBAR_WIDTH - 5, rowY + 36, accent);
+				context.fill(5, rowY, 6, rowY + 36, accent);
+				context.fill(SIDEBAR_WIDTH - 6, rowY, SIDEBAR_WIDTH - 5, rowY + 36, accent);
+			}
 			drawDefinitionFrame(context, definitionId, 24, rowY + 18, 0.72f);
 			drawIcon(context, definitionId, 24, rowY + 18, 0.72f);
 			var title = textRenderer.trimToWidth(document.getSkillTitle(definitionId), SIDEBAR_WIDTH - 66);
@@ -557,7 +602,8 @@ public final class SkillsEditorScreen extends Screen {
 			context.drawText(textRenderer, idText, 41, rowY + 20, 0xffaeb7c2, false);
 			var uses = document.getDefinitionUseCount(definitionId);
 			context.drawText(textRenderer, Integer.toString(uses), SIDEBAR_WIDTH - 48, rowY + 20, 0xff9ea8b2, false);
-			context.fill(SIDEBAR_WIDTH - 32, rowY + 9, SIDEBAR_WIDTH - 10, rowY + 31, hovered ? 0xff625a43 : 0xff3d4148);
+			context.fill(SIDEBAR_WIDTH - 32, rowY + 9, SIDEBAR_WIDTH - 10, rowY + 31,
+					hovered ? EditorTheme.current().primaryArgb() : 0xff3d4148);
 			context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text("…"), SIDEBAR_WIDTH - 21, rowY + 15, 0xffffffff);
 		}
 	}
@@ -602,9 +648,9 @@ public final class SkillsEditorScreen extends Screen {
 		var left = mouseX + 10;
 		var top = mouseY + 10;
 		context.fill(left + 2, top + 3, left + 154, top + 42, 0x99000000);
-		context.fill(left, top, left + 152, top + 40, 0xff65b742);
-		context.fill(left + 1, top + 1, left + 151, top + 39, 0xe629422a);
-		context.fill(left + 2, top + 2, left + 4, top + 38, 0xff8bd46a);
+		context.fill(left, top, left + 152, top + 40, EditorTheme.current().brightArgb());
+		context.fill(left + 1, top + 1, left + 151, top + 39, EditorTheme.current().selectedArgb(0xe6));
+		context.fill(left + 2, top + 2, left + 4, top + 38, EditorTheme.current().lightArgb());
 		drawDefinitionFrame(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
 		drawIcon(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
 		context.drawTextWithShadow(textRenderer,
@@ -692,7 +738,7 @@ public final class SkillsEditorScreen extends Screen {
 		if (firstConnectionSkill != null && document.getSkills().has(firstConnectionSkill)) {
 			var x = document.getSkillX(firstConnectionSkill);
 			var y = document.getSkillY(firstConnectionSkill);
-			drawRoundedOutline(context, x, y, 14, 5, 1, 0xfff4d36b);
+			drawRoundedOutline(context, x, y, 14, 5, 1, EditorTheme.current().brightArgb());
 		}
 	}
 
@@ -751,7 +797,7 @@ public final class SkillsEditorScreen extends Screen {
 
 	private void drawHighlightFrame(DrawContext context, int x, int y, int halfSize) {
 		var radius = Math.max(5, Math.min(12, halfSize / 2));
-		drawRoundedOutline(context, x, y, halfSize + 3, radius, 2, 0xffa5f36b);
+		drawRoundedOutline(context, x, y, halfSize + 3, radius, 2, EditorTheme.current().highlightArgb());
 	}
 
 	private void drawRoundedOutline(DrawContext context, int centerX, int centerY, int halfSize,
@@ -824,11 +870,12 @@ public final class SkillsEditorScreen extends Screen {
 		var top = (int) Math.floor(Math.min(selectionStartY, selectionCurrentY));
 		var right = Math.max(left + 1, (int) Math.ceil(Math.max(selectionStartX, selectionCurrentX)));
 		var bottom = Math.max(top + 1, (int) Math.ceil(Math.max(selectionStartY, selectionCurrentY)));
-		context.fill(left, top, right, bottom, 0x334b9a32);
-		context.fill(left, top, right, top + 1, 0xff65b742);
-		context.fill(left, bottom - 1, right, bottom, 0xff65b742);
-		context.fill(left, top, left + 1, bottom, 0xff65b742);
-		context.fill(right - 1, top, right, bottom, 0xff65b742);
+		context.fill(left, top, right, bottom, EditorTheme.current().selectedArgb(0x33));
+		var outline = EditorTheme.current().brightArgb();
+		context.fill(left, top, right, top + 1, outline);
+		context.fill(left, bottom - 1, right, bottom, outline);
+		context.fill(left, top, left + 1, bottom, outline);
+		context.fill(right - 1, top, right, bottom, outline);
 	}
 
 	private void updateSelectionBox(double mouseX, double mouseY) {

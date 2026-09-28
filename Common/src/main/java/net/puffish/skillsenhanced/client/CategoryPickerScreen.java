@@ -72,7 +72,7 @@ final class CategoryPickerScreen extends Screen {
 		var rowCount = Math.min(PAGE_SIZE, Math.max(0, categories.size() - page * PAGE_SIZE));
 		var panelHeight = 60 + Math.max(1, rowCount) * 24;
 		context.fill(left, top, left + panelWidth, top + panelHeight, 0xff20262d);
-		context.fill(left, top, left + panelWidth, top + 2, 0xff65b742);
+		context.fill(left, top, left + panelWidth, top + 2, EditorTheme.current().brightArgb());
 		context.drawCenteredTextWithShadow(textRenderer, title, width / 2, top + 9, 0xffffffff);
 		if (categories.isEmpty()) {
 			context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text("没有找到可用分类"), width / 2, top + 36, 0xffb4bdc1);

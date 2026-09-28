@@ -59,6 +59,7 @@ public final class EditorLanguage {
 		var values = new LinkedHashMap<String, String>();
 		String[][] entries = {
 			{"新增技能", "Add Skill"}, {"分类设置", "Category Settings"}, {"新建分类", "New Category"}, {"选择分类 ▾", "Select Category ▾"},
+			{"主题颜色", "Theme Color"}, {"绿色", "Green"}, {"黄色", "Yellow"}, {"蓝紫色", "Blue Purple"}, {"粉红色", "Pink"},
 			{"导入分类", "Import Category"}, {"保存并重载", "Save & Reload"}, {"关闭", "Close"}, {"连线模式", "Connection Mode"},
 			{"普通", "Normal"}, {"排斥", "Exclusive"}, {"双向", "Bidirectional"}, {"单向", "One-way"}, {"预览: ", "Preview: "},
 			{"技能库", "Skill Library"}, {"拖入画布放置 · …编辑", "Drag onto canvas · … to edit"}, {"创建技能后会显示在这里", "Skills you create will appear here"},

@@ -30,6 +30,10 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	private String lastConnectionDirection;
 	private String lastPreview;
 	private boolean categoryMenuOpen;
+	private Document lastThemedDocument;
+	private EditorTheme.ColorTheme lastAppliedTheme;
+	private Document lastThemeButtonDocument;
+	private EditorTheme.ColorTheme lastThemeButtonSelection;
 
 	public AuiSkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler, CategoryActions categoryActions) {
 		super("screens/skills_editor.html");
@@ -144,6 +148,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			case "exclusive" -> canvas.toggleExclusiveConnection();
 			case "direction" -> canvas.toggleBidirectional();
 			case "preview" -> canvas.cyclePreviewState();
+			case "theme-color" -> canvas.selectTheme(actionElement.getAttribute("data-theme"));
 			case "save" -> canvas.saveFromExternalUi();
 			case "help" -> canvas.openHelp();
 			case "close" -> close();
@@ -326,6 +331,8 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		if (page == null) {
 			return;
 		}
+		applyTheme(page);
+		refreshThemeButtons(page);
 		setStaticText(page, "add-skill", "新增技能");
 		setStaticText(page, "category-settings", "分类设置");
 		setStaticText(page, "create-category", "新建分类");
@@ -353,7 +360,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		var connectionActive = canvas.isConnectionModeActive();
 		if (connectionModeButton != null && !Boolean.valueOf(connectionActive).equals(lastConnectionActive)) {
 			connectionModeButton.setInlineStyleProperty("background", connectionActive ? "var(--bedrock-green)" : "");
-			connectionModeButton.setInlineStyleProperty("border-color", connectionActive ? "#64a94b" : "");
+			connectionModeButton.setInlineStyleProperty("border-color", connectionActive ? "var(--bedrock-green-bright)" : "");
 			lastConnectionActive = connectionActive;
 		}
 		setTextWhenChanged(page, "connection-type", canvas.getConnectionTypeLabel(), lastConnectionType);
@@ -363,6 +370,49 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		var preview = EditorLanguage.translate("预览: ") + canvas.getPreviewLabel();
 		setTextWhenChanged(page, "preview-state", preview, lastPreview);
 		lastPreview = preview;
+	}
+
+	private void applyTheme(Document page) {
+		var theme = EditorTheme.current();
+		if (page == lastThemedDocument && theme == lastAppliedTheme) {
+			return;
+		}
+		for (var id : new String[]{"toolbar", "library", "editor-canvas", "footer"}) {
+			var root = page.getElementById(id);
+			if (root != null) {
+				root.setInlineStyleProperty("--bedrock-green", theme.primaryCss());
+				root.setInlineStyleProperty("--bedrock-green-bright", theme.brightCss());
+				root.setInlineStyleProperty("--bedrock-green-hover", theme.hoverCss());
+				root.setInlineStyleProperty("--bedrock-selected-bg", theme.selectedCss());
+				root.setInlineStyleProperty("--bedrock-accent-light", theme.lightCss());
+			}
+		}
+		lastThemedDocument = page;
+		lastAppliedTheme = theme;
+	}
+
+	private void refreshThemeButtons(Document page) {
+		var selected = EditorTheme.current();
+		if (page == lastThemeButtonDocument && selected == lastThemeButtonSelection) {
+			return;
+		}
+		for (var theme : EditorTheme.ColorTheme.values()) {
+			var button = page.getElementById("theme-" + theme.id());
+			if (button != null) {
+				var active = theme == selected;
+				button.setAttribute("class", active ? "theme-swatch selected" : "theme-swatch");
+				button.setAttribute("aria-pressed", Boolean.toString(active));
+				var label = EditorLanguage.translate("主题颜色：" + theme.label());
+				button.setAttribute("title", label);
+				button.setAttribute("aria-label", label);
+			}
+		}
+		var container = page.getElementById("theme-colors");
+		if (container != null) {
+			container.setAttribute("aria-label", EditorLanguage.translate("主题颜色"));
+		}
+		lastThemeButtonDocument = page;
+		lastThemeButtonSelection = selected;
 	}
 
 	private void setTextWhenChanged(Document page, String id, String text, String previous) {
