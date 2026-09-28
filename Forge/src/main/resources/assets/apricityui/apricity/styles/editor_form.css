@@ -25,6 +25,7 @@ html, body {
 	--bedrock-green-bright: #65b742;
 	--bedrock-green-hover: #4b9a32;
 	--bedrock-selected-bg: #2b452b;
+	--bedrock-accent-text: #d9e8d2;
 	--bedrock-error: #ff7770;
 }
 
@@ -68,8 +69,9 @@ body {
 	margin: 6px 0 4px;
 	padding-left: 5px;
 	border-left: 2px solid var(--bedrock-green-bright);
-	color: #d9e8d2;
+	color: var(--bedrock-accent-text);
 }
+.hint.accent-hint { color: var(--bedrock-accent-text); }
 
 .field-row {
 	min-height: 24px;
@@ -126,6 +128,7 @@ button:active { background: #252a2d; transform: translateY(1px); }
 button.primary { border-color: var(--bedrock-green-bright); background: var(--bedrock-green); color: #ffffff; }
 button.primary:hover { background: var(--bedrock-green-hover); }
 button.danger { border-color: #c65f58; background: #623632; }
+button.danger:hover { border-color: #e1766e; background: #754039; }
 button[disabled] { color: #7f888c; border-color: #454c50; background: #292e31; }
 
 .hint {

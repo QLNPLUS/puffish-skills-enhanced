@@ -59,12 +59,16 @@ public final class EditorLanguage {
 		var values = new LinkedHashMap<String, String>();
 		String[][] entries = {
 			{"新增技能", "Add Skill"}, {"分类设置", "Category Settings"}, {"新建分类", "New Category"}, {"选择分类 ▾", "Select Category ▾"},
-			{"主题颜色", "Theme Color"}, {"绿色", "Green"}, {"黄色", "Yellow"}, {"蓝紫色", "Blue Purple"}, {"粉红色", "Pink"},
+			{"主题颜色", "Theme Color"}, {"绿色", "Green"}, {"黄色", "Yellow"}, {"蓝色", "Blue"}, {"青色", "Cyan"},
+			{"蓝紫色", "Blue Purple"}, {"粉红色", "Pink"}, {"正在切换主题…", "Applying theme…"},
 			{"导入分类", "Import Category"}, {"保存并重载", "Save & Reload"}, {"关闭", "Close"}, {"连线模式", "Connection Mode"},
 			{"普通", "Normal"}, {"排斥", "Exclusive"}, {"双向", "Bidirectional"}, {"单向", "One-way"}, {"预览: ", "Preview: "},
 			{"技能库", "Skill Library"}, {"拖入画布放置 · …编辑", "Drag onto canvas · … to edit"}, {"创建技能后会显示在这里", "Skills you create will appear here"},
 			{"技能树编辑器 · 新建分类草稿", "Skill Tree Editor · New Category Draft"}, {"技能树编辑器", "Skill Tree Editor"},
 			{"保存请求已发送，等待服务端重载", "Save request sent; waiting for server reload"}, {"保存", "Save"}, {"返回", "Back"},
+			{"有未保存的数据", "Unsaved Changes"}, {"检测到尚未保存的修改。选择如何继续。", "There are unsaved changes. Choose how to continue."},
+			{"保存并继续", "Save and Continue"}, {"不保存并继续", "Discard and Continue"},
+			{"已丢弃未保存的更改", "Discarded unsaved changes"},
 			{"命名空间", "Namespace"}, {"分类 ID", "Category ID"}, {"命名空间和分类 ID 不能为空。", "Namespace and category ID are required."},
 			{"分类 ID 支持使用 / 创建子目录，例如 combat/weapon。", "Category IDs can use / to create nested folders, for example combat/weapon."},
 			{"创建并打开", "Create & Open"}, {"取消", "Cancel"}, {"选择技能分类", "Select Skill Category"}, {"没有找到可用分类", "No categories found"},

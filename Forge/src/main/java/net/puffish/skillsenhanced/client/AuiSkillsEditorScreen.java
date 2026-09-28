@@ -15,6 +15,9 @@ import java.util.function.Consumer;
 
 /** AUI chrome around the existing Minecraft-native skill graph renderer and editor actions. */
 public final class AuiSkillsEditorScreen extends ApricityScreen {
+	private static final float AUI_DOCUMENT_Z = 400.0f;
+	private static final float THEME_FADE_Z = 950.0f;
+	private static final long THEME_FADE_DURATION_MS = 160L;
 	private final EditorDocument document;
 	private final Consumer<EditorDocument> saveHandler;
 	private final CategoryActions categoryActions;
@@ -26,21 +29,40 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	private String lastTitle;
 	private String lastConnectionMode;
 	private Boolean lastConnectionActive;
-	private String lastConnectionType;
-	private String lastConnectionDirection;
 	private String lastPreview;
 	private boolean categoryMenuOpen;
 	private Document lastThemedDocument;
 	private EditorTheme.ColorTheme lastAppliedTheme;
 	private Document lastThemeButtonDocument;
 	private EditorTheme.ColorTheme lastThemeButtonSelection;
+	private int themeTransitionPhase;
+	private long themeTransitionStartedAt;
+	private String pendingThemeId;
+	private String lastCanvasOverlayHtml;
+	private String lastHighlightOpacity;
 
 	public AuiSkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler, CategoryActions categoryActions) {
+		this(document, saveHandler, categoryActions, null);
+	}
+
+	private AuiSkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler,
+			CategoryActions categoryActions, SkillsEditorScreen existingCanvas) {
+		this(document, saveHandler, categoryActions, existingCanvas, false);
+	}
+
+	private AuiSkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler,
+			CategoryActions categoryActions, SkillsEditorScreen existingCanvas, boolean fadeIn) {
 		super("screens/skills_editor.html");
 		this.document = document;
 		this.saveHandler = saveHandler;
 		this.categoryActions = categoryActions;
-		this.canvas = new SkillsEditorScreen(document, saveHandler, true, categoryActions);
+		this.canvas = existingCanvas == null
+				? new SkillsEditorScreen(document, saveHandler, true, categoryActions)
+				: existingCanvas;
+		if (fadeIn) {
+			themeTransitionPhase = 2;
+			themeTransitionStartedAt = System.currentTimeMillis();
+		}
 	}
 
 	@Override
@@ -82,18 +104,31 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		context.draw();
 		canvas.renderCanvas(context, mouseX, mouseY);
 		canvas.flushRenderBuffers(context);
-		super.render(context, mouseX, mouseY, delta);
 		canvas.renderExternalPaletteIcons(context, mouseX, mouseY);
-		if (!EditorOverlayNavigation.isRenderingBehind()) {
+		var page = getLinkedDocument();
+		if (page != null) {
+			syncCanvasOverlays(page);
+			refreshLabels(page);
+		}
+		var matrices = context.getMatrices();
+		matrices.push();
+		matrices.translate(0.0, 0.0, AUI_DOCUMENT_Z);
+		try {
+			super.render(context, mouseX, mouseY, delta);
+			context.draw();
+		} finally {
+			matrices.pop();
+		}
+		if (!EditorOverlayNavigation.isRenderingBehind() && !categoryMenuOpen) {
 			canvas.renderExternalOverlays(context, mouseX, mouseY);
 		}
-		refreshLabels(getLinkedDocument());
+		renderThemeTransition(context);
 	}
 
 	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
 		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-			close();
+			requestBeforeLeaving(this::closeImmediately);
 			return true;
 		}
 		return super.keyPressed(keyCode, scanCode, modifiers);
@@ -114,12 +149,11 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			return;
 		}
 		boundDocument = page;
+		lastCanvasOverlayHtml = null;
 		lastStatus = null;
 		lastZoom = null;
 		lastTitle = null;
 		lastConnectionMode = null;
-		lastConnectionType = null;
-		lastConnectionDirection = null;
 		lastPreview = null;
 		page.addEventListener("mousedown", this::onMouseDown);
 		page.addEventListener("mousemove", this::onMouseMove);
@@ -136,30 +170,91 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 				populatePage(getLinkedDocument());
 			}
 			case "category" -> canvas.openCategoryProperties();
-			case "new-category" -> canvas.openCreateCategory();
+			case "new-category" -> requestBeforeLeaving(canvas::openCreateCategory);
 			case "toggle-category-menu" -> toggleCategoryMenu(getLinkedDocument());
 			case "select-category" -> {
 				canvas.selectCategory(actionElement.getAttribute("data-category"));
 				categoryMenuOpen = false;
 				populateCategoryMenu(getLinkedDocument());
 			}
-			case "import-category" -> canvas.importSelectedCategory();
+			case "import-category" -> requestBeforeLeaving(canvas::importSelectedCategory);
 			case "connections" -> canvas.toggleConnectionMode();
 			case "exclusive" -> canvas.toggleExclusiveConnection();
 			case "direction" -> canvas.toggleBidirectional();
 			case "preview" -> canvas.cyclePreviewState();
-			case "theme-color" -> canvas.selectTheme(actionElement.getAttribute("data-theme"));
+			case "theme-color" -> beginThemeRefresh(actionElement.getAttribute("data-theme"));
 			case "save" -> canvas.saveFromExternalUi();
 			case "help" -> canvas.openHelp();
-			case "close" -> close();
+			case "close" -> requestBeforeLeaving(this::closeImmediately);
 			case "edit-definition" -> canvas.editDefinition(actionElement.getAttribute("data-definition"));
 			default -> { }
 		}
 		refreshLabels(getLinkedDocument());
 	}
 
+	private void requestBeforeLeaving(Runnable continueAction) {
+		if (!canvas.hasUnsavedChanges()) {
+			continueAction.run();
+			return;
+		}
+		var dialog = new AuiUnsavedChangesScreen(this, canvas, continueAction);
+		EditorOverlayNavigation.open(MinecraftClient.getInstance(), this, dialog);
+	}
+
+	@Override
+	public void close() {
+		requestBeforeLeaving(this::closeImmediately);
+	}
+
+	private void closeImmediately() {
+		MinecraftClient.getInstance().setScreen(null);
+	}
+
+	private void beginThemeRefresh(String themeId) {
+		if (themeTransitionPhase != 0) {
+			return;
+		}
+		if (EditorTheme.current().id().equalsIgnoreCase(themeId)) {
+			return;
+		}
+		pendingThemeId = themeId;
+		themeTransitionPhase = 1;
+		themeTransitionStartedAt = System.currentTimeMillis();
+	}
+
+	private void renderThemeTransition(DrawContext context) {
+		if (themeTransitionPhase == 0) {
+			return;
+		}
+		var now = System.currentTimeMillis();
+		var progress = Math.min(1.0, (double) (now - themeTransitionStartedAt) / THEME_FADE_DURATION_MS);
+		var eased = progress * progress * (3.0 - 2.0 * progress);
+		var alpha = (int) Math.round(255.0 * (themeTransitionPhase == 1 ? eased : 1.0 - eased));
+		var matrices = context.getMatrices();
+		matrices.push();
+		matrices.translate(0.0, 0.0, THEME_FADE_Z);
+		context.fill(0, 0, width, height, (alpha << 24));
+		context.draw();
+		matrices.pop();
+		if (progress < 1.0) {
+			return;
+		}
+		if (themeTransitionPhase == 1) {
+			canvas.selectTheme(pendingThemeId);
+			MinecraftClient.getInstance().setScreen(
+					new AuiSkillsEditorScreen(document, saveHandler, categoryActions, canvas, true));
+		} else {
+			themeTransitionPhase = 0;
+			pendingThemeId = null;
+		}
+	}
+
 	private void onMouseDown(Event event) {
 		if (!(event instanceof MouseEvent mouse)) {
+			return;
+		}
+		if (themeTransitionPhase != 0) {
+			event.preventDefault();
 			return;
 		}
 		var x = mouse.clientX;
@@ -181,16 +276,6 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			event.preventDefault();
 			return;
 		}
-		// The footer status text spans the available area in some AUI builds and can
-		// become the hit target over the preview button. Route that button by its box
-		// as a fallback so clicks on the label are never swallowed by the status layer.
-		if (mouse.button == GLFW.GLFW_MOUSE_BUTTON_1 && x >= 170 && x < 242
-				&& y >= height - 25 && y < height - 5) {
-			event.preventDefault();
-			canvas.cyclePreviewState();
-			refreshLabels(getLinkedDocument());
-			return;
-		}
 		if (!insideEditorInput(x, y)) {
 			return;
 		}
@@ -198,14 +283,14 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	}
 
 	private void onMouseMove(Event event) {
-		if (!(event instanceof MouseEvent mouse) || !graphInputCaptured) {
+		if (themeTransitionPhase != 0 || !(event instanceof MouseEvent mouse) || !graphInputCaptured) {
 			return;
 		}
 		canvas.mouseDragged(mouse.clientX, mouse.clientY, 0, mouse.movementX, mouse.movementY);
 	}
 
 	private void onMouseUp(Event event) {
-		if (!(event instanceof MouseEvent mouse) || !graphInputCaptured) {
+		if (themeTransitionPhase != 0 || !(event instanceof MouseEvent mouse) || !graphInputCaptured) {
 			return;
 		}
 		canvas.mouseReleased(mouse.clientX, mouse.clientY, mouse.button);
@@ -214,7 +299,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	}
 
 	private void onWheel(Event event) {
-		if (!(event instanceof MouseEvent mouse)) {
+		if (themeTransitionPhase != 0 || !(event instanceof MouseEvent mouse)) {
 			return;
 		}
 		if (insideCategoryMenu(mouse.clientX, mouse.clientY)) {
@@ -338,7 +423,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		setStaticText(page, "create-category", "新建分类");
 		setStaticText(page, "import-category", "导入分类");
 		setStaticText(page, "save-editor", "保存并重载");
-		setStaticText(page, "help-editor", "?");
+		setStaticText(page, "help-editor", "*");
 		var helpButton = page.getElementById("help-editor");
 		if (helpButton != null) helpButton.setAttribute("title", EditorLanguage.translate("编辑器操作说明"));
 		setStaticText(page, "close-editor", "关闭");
@@ -346,8 +431,6 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		setStaticText(page, "library-help", "拖入画布放置 · …编辑");
 		setStaticText(page, "library-empty", "创建技能后会显示在这里");
 		setStaticText(page, "connection-mode", "连线模式");
-		setStaticText(page, "connection-type", "普通");
-		setStaticText(page, "connection-direction", "双向");
 		setTextWhenChanged(page, "editor-title", canvas.getEditorTitle(), lastTitle);
 		lastTitle = canvas.getEditorTitle();
 		setTextWhenChanged(page, "status", canvas.getStatus(), lastStatus);
@@ -363,13 +446,60 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			connectionModeButton.setInlineStyleProperty("border-color", connectionActive ? "var(--bedrock-green-bright)" : "");
 			lastConnectionActive = connectionActive;
 		}
-		setTextWhenChanged(page, "connection-type", canvas.getConnectionTypeLabel(), lastConnectionType);
-		lastConnectionType = canvas.getConnectionTypeLabel();
-		setTextWhenChanged(page, "connection-direction", canvas.getConnectionDirectionLabel(), lastConnectionDirection);
-		lastConnectionDirection = canvas.getConnectionDirectionLabel();
+		// These are stateful toggle labels. Write them every frame so stale AUI text cannot
+		// survive after the canvas state changes (or after the DOM is refreshed).
+		setText(page, "connection-type", canvas.getConnectionTypeLabel());
+		setText(page, "connection-direction", canvas.getConnectionDirectionLabel());
 		var preview = EditorLanguage.translate("预览: ") + canvas.getPreviewLabel();
 		setTextWhenChanged(page, "preview-state", preview, lastPreview);
 		lastPreview = preview;
+	}
+
+	private void syncCanvasOverlays(Document page) {
+		var container = page.getElementById("canvas-overlays");
+		if (container == null) {
+			return;
+		}
+		var html = new StringBuilder();
+		if (canvas.isSelectionBoxVisible()) {
+			var bounds = canvas.getSelectionBoxBounds();
+			var centerX = (bounds[0] + bounds[2]) / 2.0 - 164;
+			var centerY = (bounds[1] + bounds[3]) / 2.0 - 34;
+			var width = Math.max(1, bounds[2] - bounds[0]);
+			var height = Math.max(1, bounds[3] - bounds[1]);
+			var theme = EditorTheme.current();
+			html.append("<div class=\"canvas-selection-box\" style=\"border-color:")
+					.append(theme.brightCss()).append(";background-color:").append(theme.selectionOverlayCss())
+					.append(";left:")
+					.append(centerX).append("px;top:").append(centerY).append("px;width:").append(width)
+					.append("px;height:").append(height).append("px;\"></div>");
+		}
+		for (var outline : canvas.getCanvasNodeOutlines()) {
+			var theme = EditorTheme.current();
+			var outlineColor = outline.selected() || outline.connecting() ? theme.brightCss()
+					: outline.highlighted() ? theme.lightCss() : outline.hovered() ? "#eef3f4" : theme.brightCss();
+			html.append("<div class=\"canvas-node-outline");
+			if (outline.selected()) html.append(" selected");
+			if (outline.highlighted()) html.append(" highlighted");
+			if (outline.hovered()) html.append(" hovered");
+			if (outline.connecting()) html.append(" connecting");
+			html.append("\" style=\"border-color:").append(outlineColor).append(";background-color:transparent;left:")
+					.append(outline.centerX() - 164).append("px;top:")
+					.append(outline.centerY() - 34).append("px;width:").append(outline.size()).append("px;height:")
+					.append(outline.size()).append("px;\"></div>");
+		}
+		var markup = html.toString();
+		if (!markup.equals(lastCanvasOverlayHtml)) {
+			container.setInnerHTML(markup);
+			lastCanvasOverlayHtml = markup;
+		}
+		var highlightOpacity = Float.toString(canvas.getDefinitionHighlightAlpha());
+		if (!highlightOpacity.equals(lastHighlightOpacity)) {
+			for (var outline : page.querySelectorAll(".canvas-node-outline.highlighted")) {
+				outline.setInlineStyleProperty("opacity", highlightOpacity);
+			}
+			lastHighlightOpacity = highlightOpacity;
+		}
 	}
 
 	private void applyTheme(Document page) {
@@ -380,15 +510,50 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		for (var id : new String[]{"toolbar", "library", "editor-canvas", "footer"}) {
 			var root = page.getElementById(id);
 			if (root != null) {
-				root.setInlineStyleProperty("--bedrock-green", theme.primaryCss());
-				root.setInlineStyleProperty("--bedrock-green-bright", theme.brightCss());
-				root.setInlineStyleProperty("--bedrock-green-hover", theme.hoverCss());
-				root.setInlineStyleProperty("--bedrock-selected-bg", theme.selectedCss());
-				root.setInlineStyleProperty("--bedrock-accent-light", theme.lightCss());
+				applyThemeVariables(root, theme);
 			}
 		}
+		for (var selector : new String[]{".toolbar-button", ".palette-edit", ".palette-row", ".category-option",
+				".theme-swatch", ".canvas-node-outline", ".canvas-selection-box", "#library-title", "#library-count",
+				"#save-editor", "#canvas-overlays"}) {
+			for (var element : page.querySelectorAll(selector)) {
+				applyThemeVariables(element, theme);
+			}
+		}
+		var toolbar = page.getElementById("toolbar");
+		if (toolbar != null) toolbar.setInlineStyleProperty("border-bottom-color", theme.primaryCss());
+		var libraryTitle = page.getElementById("library-title");
+		if (libraryTitle != null) libraryTitle.setInlineStyleProperty("border-left-color", theme.brightCss());
+		var libraryCount = page.getElementById("library-count");
+		if (libraryCount != null) {
+			libraryCount.setInlineStyleProperty("border-color", theme.brightCss());
+			libraryCount.setInlineStyleProperty("background-color", theme.selectedCss());
+			libraryCount.setInlineStyleProperty("color", theme.lightCss());
+		}
+		var saveButton = page.getElementById("save-editor");
+		if (saveButton != null) {
+			saveButton.setInlineStyleProperty("border-color", theme.brightCss());
+			saveButton.setInlineStyleProperty("background-color", theme.primaryCss());
+		}
+		for (var row : page.querySelectorAll(".palette-row.selected")) {
+			row.setInlineStyleProperty("border-color", theme.brightCss());
+		}
+		for (var swatch : page.querySelectorAll(".theme-swatch.selected")) {
+			swatch.setInlineStyleProperty("outline-color", theme.brightCss());
+		}
+		lastConnectionActive = null;
 		lastThemedDocument = page;
 		lastAppliedTheme = theme;
+	}
+
+	private void applyThemeVariables(Element element, EditorTheme.ColorTheme theme) {
+		element.setInlineStyleProperty("--bedrock-green", theme.primaryCss());
+		element.setInlineStyleProperty("--bedrock-green-bright", theme.brightCss());
+		element.setInlineStyleProperty("--bedrock-green-hover", theme.hoverCss());
+		element.setInlineStyleProperty("--bedrock-selected-bg", theme.selectedCss());
+		element.setInlineStyleProperty("--bedrock-accent-light", theme.lightCss());
+		element.setInlineStyleProperty("--bedrock-accent-text", theme.accentTextCss());
+		element.setInlineStyleProperty("--bedrock-selection-overlay", theme.selectionOverlayCss());
 	}
 
 	private void refreshThemeButtons(Document page) {

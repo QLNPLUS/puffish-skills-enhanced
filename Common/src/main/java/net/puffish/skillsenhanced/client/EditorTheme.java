@@ -57,10 +57,12 @@ public final class EditorTheme {
 	}
 
 	public enum ColorTheme {
-		GREEN("green", "绿色", 0x3c8527, 0x65b742, 0x4b9a32, 0x29422a, 0x8bd46a, 0xa5f36b),
-		YELLOW("yellow", "黄色", 0x987317, 0xf0c34e, 0xc99c2d, 0x44391e, 0xf7d875, 0xffdf78),
-		PURPLE("purple", "蓝紫色", 0x5143a2, 0x9285f2, 0x7567d7, 0x302c50, 0xb5aaff, 0xb9adff),
-		PINK("pink", "粉红色", 0xa13e68, 0xf071a5, 0xcf5689, 0x482c3b, 0xffa0c2, 0xffb3d1);
+		GREEN("green", "绿色", 0x3c8527, 0x65b742, 0x4b9a32, 0x29422a, 0x8bd46a, 0xa5f36b, 0xd9e8d2),
+		YELLOW("yellow", "黄色", 0x987317, 0xf0c34e, 0xc99c2d, 0x44391e, 0xf7d875, 0xffdf78, 0xf1e4c4),
+		BLUE("blue", "蓝色", 0x1d68b5, 0x4ea2ef, 0x3785d3, 0x213750, 0x82c5ff, 0x87c8ff, 0xd4e7fa),
+		CYAN("cyan", "青色", 0x08777b, 0x43c7c2, 0x299da0, 0x1d3c3f, 0x74e0da, 0x84f1e9, 0xceeae7),
+		PURPLE("purple", "蓝紫色", 0x5143a2, 0x9285f2, 0x7567d7, 0x302c50, 0xb5aaff, 0xb9adff, 0xe0ddfa),
+		PINK("pink", "粉红色", 0xa13e68, 0xf071a5, 0xcf5689, 0x482c3b, 0xffa0c2, 0xffb3d1, 0xf3dbe5);
 
 		private final String id;
 		private final String label;
@@ -70,8 +72,10 @@ public final class EditorTheme {
 		private final int selected;
 		private final int light;
 		private final int highlight;
+		private final int accentText;
 
-		ColorTheme(String id, String label, int primary, int bright, int hover, int selected, int light, int highlight) {
+		ColorTheme(String id, String label, int primary, int bright, int hover, int selected, int light, int highlight,
+				int accentText) {
 			this.id = id;
 			this.label = label;
 			this.primary = primary;
@@ -80,6 +84,7 @@ public final class EditorTheme {
 			this.selected = selected;
 			this.light = light;
 			this.highlight = highlight;
+			this.accentText = accentText;
 		}
 
 		public String id() { return id; }
@@ -89,6 +94,8 @@ public final class EditorTheme {
 		public String hoverCss() { return css(hover); }
 		public String selectedCss() { return css(selected); }
 		public String lightCss() { return css(light); }
+		public String accentTextCss() { return css(accentText); }
+		public String selectionOverlayCss() { return rgba(primary, 0.30); }
 		public int primaryArgb() { return 0xff000000 | primary; }
 		public int brightArgb() { return 0xff000000 | bright; }
 		public int hoverArgb() { return 0xff000000 | hover; }
@@ -98,6 +105,11 @@ public final class EditorTheme {
 
 		private static String css(int color) {
 			return String.format(Locale.ROOT, "#%06x", color);
+		}
+
+		private static String rgba(int color, double alpha) {
+			return String.format(Locale.ROOT, "rgba(%d, %d, %d, %.2f)",
+					(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff, alpha);
 		}
 
 		public static ColorTheme fromId(String id) {

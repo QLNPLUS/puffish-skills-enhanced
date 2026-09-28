@@ -1,6 +1,7 @@
 package net.puffish.skillsenhanced.client;
 
 import com.sighs.apricityui.event.Event;
+import com.sighs.apricityui.event.MouseEvent;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
 import com.sighs.apricityui.screen.ApricityScreen;
@@ -11,8 +12,12 @@ import org.lwjgl.glfw.GLFW;
 
 /** Shared AUI shell and form helpers for the editor's secondary windows. */
 abstract class AuiEditorFormScreen extends ApricityScreen {
+	private static final float FORM_DOCUMENT_Z = 650.0f;
+	private static final float FORM_DOCUMENT_Z_STEP = 180.0f;
 	private Document boundDocument;
 	private Screen overlayParent;
+	private Document lastThemedDocument;
+	private EditorTheme.ColorTheme lastAppliedTheme;
 
 	protected AuiEditorFormScreen() {
 		super("screens/editor_form.html");
@@ -32,10 +37,19 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+		applyTheme(getLinkedDocument());
 		if (overlayParent != null) {
 			EditorOverlayNavigation.renderBehind(overlayParent, context, mouseX, mouseY, delta, width, height);
 		}
-		super.render(context, mouseX, mouseY, delta);
+		var matrices = context.getMatrices();
+		matrices.push();
+		matrices.translate(0.0, 0.0, documentZ());
+		try {
+			super.render(context, mouseX, mouseY, delta);
+			context.draw();
+		} finally {
+			matrices.pop();
+		}
 	}
 
 	@Override
@@ -61,9 +75,23 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	protected abstract void handleAction(String action, Element target, Document page);
 	protected abstract void back();
 	protected String primaryActionLabel() { return "保存"; }
+	protected String primaryAction() { return "save"; }
+	protected String secondaryActionLabel() { return null; }
+	protected String secondaryAction() { return ""; }
+	protected String secondaryActionClass() { return ""; }
 
 	protected final void setOverlayParent(Screen overlayParent) {
 		this.overlayParent = overlayParent;
+	}
+
+	private float documentZ() {
+		var z = FORM_DOCUMENT_Z;
+		var parent = overlayParent;
+		while (parent instanceof AuiEditorFormScreen form) {
+			z = Math.min(880.0f, z + FORM_DOCUMENT_Z_STEP);
+			parent = form.overlayParent;
+		}
+		return z;
 	}
 
 	protected final void populatePage(Document page) {
@@ -77,22 +105,52 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 		var primaryAction = page.getElementById("form-primary-action");
 		if (primaryAction != null) {
 			primaryAction.setTextContent(EditorLanguage.translate(primaryActionLabel()));
+			primaryAction.setAttribute("data-action", primaryAction());
+		}
+		var secondaryAction = page.getElementById("form-secondary-action");
+		if (secondaryAction != null) {
+			var label = secondaryActionLabel();
+			secondaryAction.setTextContent(label == null ? "" : EditorLanguage.translate(label));
+			secondaryAction.setAttribute("data-action", secondaryAction());
+			secondaryAction.setAttribute("class", secondaryActionClass());
+			secondaryAction.setInlineStyleProperty("display", label == null ? "none" : "flex");
+		}
+		var backAction = page.getElementById("form-back-action");
+		if (backAction != null) {
+			backAction.setTextContent(EditorLanguage.translate("返回"));
 		}
 		var window = page.getElementById("form-window");
 		if (window != null) {
 			window.setInlineStyleProperty("width", panelWidth() + "px");
-			var theme = EditorTheme.current();
-			window.setInlineStyleProperty("--bedrock-green", theme.primaryCss());
-			window.setInlineStyleProperty("--bedrock-green-bright", theme.brightCss());
-			window.setInlineStyleProperty("--bedrock-green-hover", theme.hoverCss());
-			window.setInlineStyleProperty("--bedrock-selected-bg", theme.selectedCss());
-			window.setInlineStyleProperty("--bedrock-accent-light", theme.lightCss());
 		}
+		applyTheme(page);
 		buildForm(page);
 		if (boundDocument != page) {
 			boundDocument = page;
-			page.addEventListener("click", this::onClick);
+			page.addEventListener("mousedown", this::onMouseDown);
 		}
+	}
+
+	private void applyTheme(Document page) {
+		if (page == null) {
+			return;
+		}
+		var theme = EditorTheme.current();
+		if (page == lastThemedDocument && theme == lastAppliedTheme) {
+			return;
+		}
+		var window = page.getElementById("form-window");
+		if (window == null) {
+			return;
+		}
+		window.setInlineStyleProperty("--bedrock-green", theme.primaryCss());
+		window.setInlineStyleProperty("--bedrock-green-bright", theme.brightCss());
+		window.setInlineStyleProperty("--bedrock-green-hover", theme.hoverCss());
+		window.setInlineStyleProperty("--bedrock-selected-bg", theme.selectedCss());
+		window.setInlineStyleProperty("--bedrock-accent-light", theme.lightCss());
+		window.setInlineStyleProperty("--bedrock-accent-text", theme.accentTextCss());
+		lastThemedDocument = page;
+		lastAppliedTheme = theme;
 	}
 
 	protected final void setContent(Document page, String html) {
@@ -177,11 +235,15 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 				.replace("'", "&#39;");
 	}
 
-	private void onClick(Event event) {
+	private void onMouseDown(Event event) {
+		if (!(event instanceof MouseEvent mouse) || mouse.button != GLFW.GLFW_MOUSE_BUTTON_1) {
+			return;
+		}
 		var actionElement = closestAction(event.target);
 		if (actionElement == null) {
 			return;
 		}
+		event.preventDefault();
 		handleAction(actionElement.getAttribute("data-action"), actionElement, getLinkedDocument());
 	}
 

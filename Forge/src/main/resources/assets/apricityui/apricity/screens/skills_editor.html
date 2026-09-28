@@ -19,7 +19,7 @@
 		<button id="import-category" class="toolbar-button" type="button" data-action="import-category">导入分类</button>
 		<div id="editor-title"></div>
 		<button id="save-editor" class="toolbar-button" type="button" data-action="save">保存并重载</button>
-		<button id="help-editor" class="toolbar-button" type="button" data-action="help" title="编辑器操作说明">?</button>
+		<button id="help-editor" class="toolbar-button" type="button" data-action="help" title="编辑器操作说明">*</button>
 		<button id="close-editor" class="toolbar-button" type="button" data-action="close">关闭</button>
 	</header>
 	<aside id="library">
@@ -29,7 +29,7 @@
 		<div id="definition-list"></div>
 		<div id="library-empty">创建技能后会显示在这里</div>
 	</aside>
-	<div id="editor-canvas" aria-label="技能树画布"></div>
+	<div id="editor-canvas" aria-label="技能树画布"><div id="canvas-overlays"></div></div>
 	<footer id="footer">
 		<button id="connection-mode" class="toolbar-button" type="button" data-action="connections">连线模式</button>
 		<button id="connection-type" class="toolbar-button" type="button" data-action="exclusive">普通</button>
@@ -40,6 +40,8 @@
 		<div id="theme-colors" aria-label="主题颜色">
 			<button id="theme-green" class="theme-swatch selected" type="button" data-action="theme-color" data-theme="green" title="主题颜色：绿色" aria-label="主题颜色：绿色" aria-pressed="true"></button>
 			<button id="theme-yellow" class="theme-swatch" type="button" data-action="theme-color" data-theme="yellow" title="主题颜色：黄色" aria-label="主题颜色：黄色"></button>
+			<button id="theme-blue" class="theme-swatch" type="button" data-action="theme-color" data-theme="blue" title="主题颜色：蓝色" aria-label="主题颜色：蓝色"></button>
+			<button id="theme-cyan" class="theme-swatch" type="button" data-action="theme-color" data-theme="cyan" title="主题颜色：青色" aria-label="主题颜色：青色"></button>
 			<button id="theme-purple" class="theme-swatch" type="button" data-action="theme-color" data-theme="purple" title="主题颜色：蓝紫色" aria-label="主题颜色：蓝紫色"></button>
 			<button id="theme-pink" class="theme-swatch" type="button" data-action="theme-color" data-theme="pink" title="主题颜色：粉红色" aria-label="主题颜色：粉红色"></button>
 		</div>

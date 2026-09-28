@@ -11,6 +11,7 @@
 	--bedrock-green-hover: #4b9a32;
 	--bedrock-selected-bg: #29422a;
 	--bedrock-accent-light: #8bd46a;
+	--bedrock-accent-text: #d9e8d2;
 }
 
 html, body {
@@ -38,6 +39,7 @@ html, body {
 #toolbar {
 	top: 0;
 	height: 34px;
+	z-index: 20;
 	border-bottom: 2px solid var(--bedrock-green);
 	box-shadow: 0 1px 2px rgba(0, 0, 0, .32);
 }
@@ -45,6 +47,7 @@ html, body {
 #footer {
 	bottom: 0;
 	height: 32px;
+	z-index: 20;
 	border-top: 1px solid #545d62;
 	box-shadow: 0 -2px 5px rgba(0, 0, 0, .45);
 }
@@ -81,9 +84,9 @@ html, body {
 .toolbar-button:active { background: #252a2d; transform: translateY(1px); }
 
 #add-skill { left: 8px; width: 68px; }
-#category-settings { left: 84px; width: 72px; }
-#create-category { left: 164px; width: 72px; }
-#category-picker { position: absolute; z-index: 30; left: 244px; top: 7px; width: 144px; }
+#category-settings { left: 80px; width: 72px; }
+#create-category { left: 156px; width: 72px; }
+#category-picker { position: absolute; z-index: 30; left: 232px; top: 7px; width: 144px; }
 #category-picker-toggle { position: relative; inset: auto; top: 0; left: 0; width: 100%; height: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .category-menu {
 	display: none;
@@ -112,12 +115,13 @@ html, body {
 	white-space: nowrap;
 }
 .category-option:hover { background: var(--bedrock-selected-bg); color: #ffffff; }
-#import-category { left: 396px; width: 68px; }
+#import-category { left: 380px; width: 68px; }
 #connection-mode { left: 8px; width: 58px; }
 #connection-mode:hover { border-color: var(--bedrock-green-bright); }
 #connection-type { left: 70px; width: 46px; }
 #connection-direction { left: 120px; width: 46px; }
-#preview-state { left: 170px; width: 72px; }
+#preview-state { left: 170px; width: 100px; }
+#editor-title { left: 462px; }
 #save-editor {
 	right: 56px;
 	width: 88px;
@@ -126,20 +130,21 @@ html, body {
 }
 #help-editor {
 	right: 150px;
-	width: 30px;
-	font-weight: 700;
+	width: 20px;
 }
 #save-editor:hover { background: var(--bedrock-green-hover); }
-#close-editor { right: 8px; width: 42px; }
-#close-editor:hover { border-color: #c65f58; }
+#close-editor { right: 8px; width: 42px; border-color: #c65f58; background: #623632; }
+#close-editor:hover { border-color: #e1766e; background: #754039; }
+#close-editor:active { border-color: #c65f58; background: #512f2c; }
 
 #library {
 	position: absolute;
+	z-index: 10;
 	left: 0;
 	top: 34px;
 	bottom: 32px;
 	width: 164px;
-	background: #171b1e;
+	background: transparent;
 	border-right: 1px solid #555e63;
 	box-shadow: 2px 0 5px rgba(0, 0, 0, .35);
 }
@@ -175,9 +180,9 @@ html, body {
 	align-items: center;
 	justify-content: center;
 	padding: 0 3px;
-	border: 1px solid #465449;
-	background: #222a25;
-	color: #b6dd9f;
+	border: 1px solid var(--bedrock-green-bright);
+	background: var(--bedrock-selected-bg);
+	color: var(--bedrock-accent-light);
 }
 
 #definition-list {
@@ -200,13 +205,13 @@ html, body {
 	flex: 0 0 36px;
 	margin: 0 5px;
 	padding: 0 4px;
-	background: #252a2e;
+	background: transparent;
 	border: 1px solid #343b3f;
 	border-bottom-color: #111416;
 }
 
-.palette-row:hover { background: #323a3e; border-color: #697378; }
-.palette-row.selected { background: var(--bedrock-selected-bg); border-color: var(--bedrock-green-bright); }
+.palette-row:hover { background: transparent; border-color: #697378; }
+.palette-row.selected { background: transparent; border-color: var(--bedrock-green-bright); }
 .palette-icon-space { flex: 0 0 28px; height: 30px; }
 .palette-labels { min-width: 0; flex: 1 1 auto; padding-left: 3px; }
 .palette-title, .palette-id { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -241,20 +246,44 @@ html, body {
 }
 
 .palette-edit:active {
-	border-color: #2a641c;
-	background: #2a641c;
+	border-color: var(--bedrock-green-hover);
+	background: var(--bedrock-green);
 	transform: translateY(1px);
 }
 
 #library-empty { position: absolute; left: 10px; top: 42px; color: var(--bedrock-muted); }
-#editor-canvas { position: absolute; left: 164px; right: 0; top: 34px; bottom: 32px; background: transparent; }
-#status { position: absolute; left: 250px; right: 108px; top: 10px; white-space: nowrap; overflow: hidden; color: var(--bedrock-text); text-align: center; pointer-events: none; }
+#editor-canvas { position: absolute; z-index: 1; left: 164px; right: 0; top: 34px; bottom: 32px; background: transparent; }
+#canvas-overlays { position: absolute; z-index: 5; inset: 0; overflow: hidden; pointer-events: none; }
+.canvas-node-outline, .canvas-selection-box {
+	position: absolute;
+	box-sizing: border-box;
+	transform: translate(-50%, -50%);
+	pointer-events: none;
+}
+.canvas-node-outline {
+	border: 2px solid var(--bedrock-green-bright);
+	border-radius: 23%;
+}
+.canvas-node-outline.hovered { border-color: #eef3f4; }
+.canvas-node-outline.selected { border-width: 2px; }
+.canvas-node-outline.highlighted { border-color: var(--bedrock-accent-light); box-shadow: 0 0 4px var(--bedrock-accent-light); }
+.canvas-node-outline.highlighted.hovered { border-color: #eef3f4; }
+.canvas-node-outline.connecting { border-width: 1px; box-shadow: none; }
+.canvas-node-outline.selected.hovered, .canvas-node-outline.selected.connecting { border-color: var(--bedrock-green-bright); }
+.canvas-selection-box {
+	border: 1.5px solid var(--bedrock-green-bright);
+	border-radius: 9px;
+	background: var(--bedrock-selection-overlay, rgba(60, 133, 39, .3));
+}
+#status { position: absolute; left: 280px; right: 108px; top: 10px; white-space: nowrap; overflow: hidden; color: var(--bedrock-text); text-align: center; pointer-events: none; }
 #zoom-label { position: absolute; right: 80px; top: 10px; color: #c0c7ca; }
 #theme-colors { position: absolute; right: 8px; top: 10px; display: flex; align-items: center; gap: 3px; }
 .theme-swatch { flex: 0 0 9px; width: 9px; min-height: 9px; height: 9px; padding: 0; border: 1px solid #687176; border-bottom-color: #151719; border-radius: 1px; box-shadow: 0 1px 1px rgba(0, 0, 0, .5); }
 .theme-swatch.selected, .theme-swatch:hover { outline: 1px solid var(--bedrock-green-bright); outline-offset: 1px; }
 #theme-colors [data-theme="green"] { background: #3c8527; }
 #theme-colors [data-theme="yellow"] { background: #987317; }
+#theme-colors [data-theme="blue"] { background: #1d68b5; }
+#theme-colors [data-theme="cyan"] { background: #08777b; }
 #theme-colors [data-theme="purple"] { background: #5143a2; }
 #theme-colors [data-theme="pink"] { background: #a13e68; }
 

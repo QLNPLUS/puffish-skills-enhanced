@@ -124,6 +124,24 @@ public final class EditorDocument {
 		return root.toString();
 	}
 
+	/** Restores editable data from a prior document snapshot while retaining this document's identity. */
+	public void restoreEditableData(EditorDocument snapshot) {
+		replaceContents(category, snapshot.category);
+		replaceContents(definitions, snapshot.definitions);
+		replaceContents(skills, snapshot.skills);
+		replaceContents(connections, snapshot.connections);
+		replaceContents(optionalFiles, snapshot.optionalFiles);
+	}
+
+	private static void replaceContents(JsonObject target, JsonObject source) {
+		for (var key : List.copyOf(target.keySet())) {
+			target.remove(key);
+		}
+		for (var entry : source.entrySet()) {
+			target.add(entry.getKey(), entry.getValue().deepCopy());
+		}
+	}
+
 	public boolean isDraft() {
 		return draft;
 	}
