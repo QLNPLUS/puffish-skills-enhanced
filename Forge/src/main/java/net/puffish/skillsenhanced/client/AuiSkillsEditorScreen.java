@@ -26,6 +26,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	private String lastZoom;
 	private String lastTitle;
 	private String lastConnectionMode;
+	private Boolean lastConnectionActive;
 	private String lastConnectionType;
 	private String lastConnectionDirection;
 	private String lastPreview;
@@ -68,11 +69,21 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
 		context.fill(0, 0, width, height, 0xff202428);
 		context.draw();
-		super.render(context, mouseX, mouseY, delta);
 		canvas.renderCanvas(context, mouseX, mouseY);
+		canvas.flushRenderBuffers(context);
+		super.render(context, mouseX, mouseY, delta);
 		canvas.renderExternalPaletteIcons(context, mouseX, mouseY);
 		canvas.renderExternalOverlays(context, mouseX, mouseY);
 		refreshLabels(getLinkedDocument());
+	}
+
+	@Override
+	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+			close();
+			return true;
+		}
+		return super.keyPressed(keyCode, scanCode, modifiers);
 	}
 
 	private void populatePage(Document page) {
@@ -146,6 +157,16 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		}
 		var x = mouse.clientX;
 		var y = mouse.clientY;
+		// The footer status text spans the available area in some AUI builds and can
+		// become the hit target over the preview button. Route that button by its box
+		// as a fallback so clicks on the label are never swallowed by the status layer.
+		if (mouse.button == GLFW.GLFW_MOUSE_BUTTON_1 && x >= 170 && x < 242
+				&& y >= height - 25 && y < height - 5) {
+			event.preventDefault();
+			canvas.cyclePreviewState();
+			refreshLabels(getLinkedDocument());
+			return;
+		}
 		if (!insideEditorInput(x, y)) {
 			return;
 		}
@@ -269,6 +290,13 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		lastZoom = canvas.getZoomLabel();
 		setTextWhenChanged(page, "connection-mode", canvas.getConnectionModeLabel(), lastConnectionMode);
 		lastConnectionMode = canvas.getConnectionModeLabel();
+		var connectionModeButton = page.getElementById("connection-mode");
+		var connectionActive = canvas.isConnectionModeActive();
+		if (connectionModeButton != null && !Boolean.valueOf(connectionActive).equals(lastConnectionActive)) {
+			connectionModeButton.setInlineStyleProperty("background", connectionActive ? "var(--bedrock-green)" : "");
+			connectionModeButton.setInlineStyleProperty("border-color", connectionActive ? "#64a94b" : "");
+			lastConnectionActive = connectionActive;
+		}
 		setTextWhenChanged(page, "connection-type", canvas.getConnectionTypeLabel(), lastConnectionType);
 		lastConnectionType = canvas.getConnectionTypeLabel();
 		setTextWhenChanged(page, "connection-direction", canvas.getConnectionDirectionLabel(), lastConnectionDirection);

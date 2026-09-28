@@ -19,13 +19,15 @@
 ## 指令
 
 ```text
+/puffish_skills_enhanced editor
+/puffish_skills_enhanced editor open
 /puffish_skills_enhanced editor category create <id>
 /puffish_skills_enhanced editor category open <id>
 /puffish_skills_enhanced editor category create <namespace> <id>
 /puffish_skills_enhanced editor category open <namespace> <id>
 ```
 
-不带 namespace 时默认使用 `puffish_skills_enhanced`。编辑指令要求管理员权限；category ID 支持由 `/` 分隔的路径。
+直接打开指令会载入首个可用分类；如果没有分类，会打开临时草稿，可从编辑器内新建或导入分类。草稿不会自动写入数据包。不带 namespace 时默认使用 `puffish_skills_enhanced`。编辑指令要求管理员权限；category ID 支持由 `/` 分隔的路径。
 
 ## 构建
 

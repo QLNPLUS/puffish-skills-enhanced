@@ -93,7 +93,7 @@ html, body {
 	padding: 2px;
 	border: 1px solid #626b70;
 	background: #202428;
-	box-shadow: 0 3px 8px rgba(0, 0, 0, .7);
+	box-shadow: none;
 }
 .category-option {
 	display: block;
@@ -110,6 +110,7 @@ html, body {
 .category-option:hover { background: #29422a; color: #ffffff; }
 #import-category { left: 382px; width: 68px; }
 #connection-mode { left: 8px; width: 58px; }
+#connection-mode:hover { border-color: var(--bedrock-green-bright); }
 #connection-type { left: 70px; width: 46px; }
 #connection-direction { left: 120px; width: 46px; }
 #preview-state { left: 170px; width: 72px; }
@@ -238,5 +239,5 @@ html, body {
 
 #library-empty { position: absolute; left: 10px; top: 42px; color: var(--bedrock-muted); }
 #editor-canvas { position: absolute; left: 164px; right: 0; top: 34px; bottom: 32px; background: transparent; }
-#status { position: absolute; left: 174px; right: 74px; top: 10px; white-space: nowrap; overflow: hidden; color: var(--bedrock-text); text-align: center; }
+#status { position: absolute; left: 250px; right: 74px; top: 10px; white-space: nowrap; overflow: hidden; color: var(--bedrock-text); text-align: center; pointer-events: none; }
 #zoom-label { position: absolute; right: 18px; top: 10px; color: #c0c7ca; }

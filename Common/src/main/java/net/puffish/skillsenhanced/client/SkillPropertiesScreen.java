@@ -6,6 +6,7 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
 import net.puffish.skillsenhanced.editor.EditorDocument;
+import org.lwjgl.glfw.GLFW;
 
 /** Edits a placed skill instance or a reusable skill definition from the library. */
 public final class SkillPropertiesScreen extends Screen {
@@ -278,6 +279,15 @@ public final class SkillPropertiesScreen extends Screen {
 		if (client != null) {
 			client.setScreen(returnScreen);
 		}
+	}
+
+	@Override
+	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+			returnToParent();
+			return true;
+		}
+		return super.keyPressed(keyCode, scanCode, modifiers);
 	}
 
 	@Override

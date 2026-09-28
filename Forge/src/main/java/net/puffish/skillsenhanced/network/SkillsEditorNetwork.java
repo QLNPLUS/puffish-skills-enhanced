@@ -23,7 +23,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 public final class SkillsEditorNetwork {
-	private static final String PROTOCOL = "2";
+	private static final String PROTOCOL = "3";
 	private static final int MAX_DOCUMENT_BYTES = 1_000_000;
 	private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
 			Objects.requireNonNull(Identifier.of(ForgeSkillsEnhanced.MOD_ID, "main")),
@@ -64,12 +64,12 @@ public final class SkillsEditorNetwork {
 		CHANNEL.sendToServer(new RequestCategoriesC2S());
 	}
 
-	public static void importCategory(EditorDocument currentDocument, String namespace, String categoryId) {
-		CHANNEL.sendToServer(new CategoryActionC2S("import", currentDocument.toJson(), namespace, categoryId));
+	public static void importCategory(String namespace, String categoryId) {
+		CHANNEL.sendToServer(new CategoryActionC2S("import", namespace, categoryId));
 	}
 
-	public static void createCategory(EditorDocument currentDocument, String namespace, String categoryId) {
-		CHANNEL.sendToServer(new CategoryActionC2S("create", currentDocument.toJson(), namespace, categoryId));
+	public static void createCategory(String namespace, String categoryId) {
+		CHANNEL.sendToServer(new CategoryActionC2S("create", namespace, categoryId));
 	}
 
 	private static void writeText(PacketByteBuf buffer, String text) {
@@ -189,16 +189,15 @@ public final class SkillsEditorNetwork {
 		}
 	}
 
-	private record CategoryActionC2S(String action, String documentJson, String namespace, String categoryId) {
+	private record CategoryActionC2S(String action, String namespace, String categoryId) {
 		private static void encode(CategoryActionC2S message, PacketByteBuf buffer) {
 			writeText(buffer, message.action());
-			writeText(buffer, message.documentJson());
 			writeText(buffer, message.namespace());
 			writeText(buffer, message.categoryId());
 		}
 
 		private static CategoryActionC2S decode(PacketByteBuf buffer) {
-			return new CategoryActionC2S(readText(buffer), readText(buffer), readText(buffer), readText(buffer));
+			return new CategoryActionC2S(readText(buffer), readText(buffer), readText(buffer));
 		}
 
 		private static void handle(CategoryActionC2S message, Supplier<NetworkEvent.Context> supplier) {
@@ -210,35 +209,28 @@ public final class SkillsEditorNetwork {
 				}
 				var server = player.getServer();
 				try {
-					var currentDocument = EditorDocument.fromJson(message.documentJson());
-					EditorStore.save(currentDocument, server).whenComplete((ignored, saveError) -> server.execute(() -> {
-						if (saveError != null) {
-							sendCategoryError(player, "无法保存当前分类", saveError);
-							return;
-						}
-						try {
-							EditorDocument target;
-							if (message.action().equals("import")) {
-								target = EditorStore.load(message.namespace(), message.categoryId(), server);
-							} else if (message.action().equals("create")) {
-								target = EditorStore.create(message.namespace(), message.categoryId(), server);
-							} else {
-								throw new IOException("未知的分类操作");
+					EditorDocument target;
+					if (message.action().equals("import")) {
+						// Import means switch the editor's in-memory document only. Unsaved edits
+						// to the previous category are discarded; only the Save button writes.
+						target = EditorStore.load(message.namespace(), message.categoryId(), server);
+						openEditor(player, target.toJson());
+						player.sendMessage(net.minecraft.text.Text.literal("已导入并打开分类 "
+								+ target.getNamespace() + ":" + target.getCategoryId()), false);
+					} else if (message.action().equals("create")) {
+						target = EditorStore.create(message.namespace(), message.categoryId(), server);
+						EditorStore.save(target, server).whenComplete((saved, actionError) -> server.execute(() -> {
+							if (actionError != null) {
+								sendCategoryError(player, "新分类写入数据包后重载失败", actionError);
+								return;
 							}
-							EditorStore.save(target, server).whenComplete((saved, actionError) -> server.execute(() -> {
-								if (actionError != null) {
-									sendCategoryError(player, "分类写入数据包后重载失败", actionError);
-									return;
-								}
-								openEditor(player, target.toJson());
-								var verb = message.action().equals("create") ? "已创建" : "已导入";
-								player.sendMessage(net.minecraft.text.Text.literal(verb + "并打开分类 "
-										+ target.getNamespace() + ":" + target.getCategoryId()), false);
-							}));
-						} catch (IOException | RuntimeException exception) {
-							player.sendMessage(net.minecraft.text.Text.literal("分类操作失败：" + exception.getMessage()), false);
-						}
-					}));
+							openEditor(player, target.toJson());
+							player.sendMessage(net.minecraft.text.Text.literal("已创建并打开分类 "
+									+ target.getNamespace() + ":" + target.getCategoryId()), false);
+						}));
+					} else {
+						throw new IOException("未知的分类操作");
+					}
 				} catch (IOException | RuntimeException exception) {
 					player.sendMessage(net.minecraft.text.Text.literal("分类操作失败：" + exception.getMessage()), false);
 				}

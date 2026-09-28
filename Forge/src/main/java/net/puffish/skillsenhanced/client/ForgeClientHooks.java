@@ -25,13 +25,13 @@ public final class ForgeClientHooks {
 		}
 
 		@Override
-		public void importCategory(EditorDocument currentDocument, String namespace, String categoryId) {
-			SkillsEditorNetwork.importCategory(currentDocument, namespace, categoryId);
+		public void importCategory(String namespace, String categoryId) {
+			SkillsEditorNetwork.importCategory(namespace, categoryId);
 		}
 
 		@Override
-		public void createCategory(EditorDocument currentDocument, String namespace, String categoryId) {
-			SkillsEditorNetwork.createCategory(currentDocument, namespace, categoryId);
+		public void createCategory(String namespace, String categoryId) {
+			SkillsEditorNetwork.createCategory(namespace, categoryId);
 		}
 	};
 

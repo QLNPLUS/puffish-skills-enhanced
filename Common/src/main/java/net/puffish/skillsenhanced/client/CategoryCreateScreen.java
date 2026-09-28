@@ -49,7 +49,7 @@ final class CategoryCreateScreen extends Screen {
 		if (namespace.isBlank() || categoryId.isBlank()) {
 			return;
 		}
-		categoryActions.createCategory(currentDocument, namespace, categoryId);
+		categoryActions.createCategory(namespace, categoryId);
 		returnToParent();
 	}
 

@@ -5,10 +5,12 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.text.Text;
+import net.puffish.skillsenhanced.editor.EditorDocument;
 import net.puffish.skillsenhanced.network.SkillsEditorNetwork;
 import net.minecraftforge.event.RegisterCommandsEvent;
 
 import java.io.IOException;
+import java.util.UUID;
 
 public final class EditorCommands {
 	private static final String DEFAULT_NAMESPACE = "puffish_skills_enhanced";
@@ -41,9 +43,14 @@ public final class EditorCommands {
 						)
 				);
 
+		var editor = CommandManager.literal("editor")
+				.executes(context -> openDefault(context.getSource()))
+				.then(CommandManager.literal("open").executes(context -> openDefault(context.getSource())))
+				.then(category);
+
 		dispatcher.register(CommandManager.literal("puffish_skills_enhanced")
 				.requires(source -> source.hasPermissionLevel(2))
-				.then(CommandManager.literal("editor").then(category))
+				.then(editor)
 		);
 	}
 
@@ -75,6 +82,36 @@ public final class EditorCommands {
 		try {
 			var player = source.getPlayerOrThrow();
 			var document = EditorStore.load(namespace, id, player.getServer());
+			SkillsEditorNetwork.openEditor(player, document.toJson());
+			return 1;
+		} catch (IOException exception) {
+			return failure(source, exception);
+		} catch (Exception exception) {
+			return failure(source, new IOException("此命令需要由玩家执行", exception));
+		}
+	}
+
+	private static int openDefault(ServerCommandSource source) {
+		try {
+			var player = source.getPlayerOrThrow();
+			var server = player.getServer();
+			var categories = EditorStore.listCategories(server);
+			EditorDocument document;
+			if (categories.isEmpty()) {
+				var draftId = "draft_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+				document = EditorDocument.createDraft(DEFAULT_NAMESPACE, draftId);
+				player.sendMessage(Text.literal("没有找到现有分类，已打开临时草稿；请在编辑器中导入或新建分类。"), false);
+			} else {
+				var firstCategory = categories.get(0);
+				var separator = firstCategory.indexOf(':');
+				if (separator <= 0 || separator == firstCategory.length() - 1) {
+					throw new IOException("分类标识格式无效：" + firstCategory);
+				}
+				var namespace = firstCategory.substring(0, separator);
+				var categoryId = firstCategory.substring(separator + 1);
+				document = EditorStore.load(namespace, categoryId, server);
+				player.sendMessage(Text.literal("已打开默认分类 " + firstCategory + "；可在编辑器顶部切换分类。"), false);
+			}
 			SkillsEditorNetwork.openEditor(player, document.toJson());
 			return 1;
 		} catch (IOException exception) {

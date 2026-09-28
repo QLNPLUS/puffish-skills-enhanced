@@ -23,6 +23,7 @@ public final class EditorDocument {
 	private final JsonObject skills;
 	private final JsonObject connections;
 	private final JsonObject optionalFiles;
+	private final boolean draft;
 
 	public EditorDocument(
 			String namespace,
@@ -33,6 +34,19 @@ public final class EditorDocument {
 			JsonObject connections,
 			JsonObject optionalFiles
 	) {
+		this(namespace, categoryId, category, definitions, skills, connections, optionalFiles, false);
+	}
+
+	public EditorDocument(
+			String namespace,
+			String categoryId,
+			JsonObject category,
+			JsonObject definitions,
+			JsonObject skills,
+			JsonObject connections,
+			JsonObject optionalFiles,
+			boolean draft
+	) {
 		this.namespace = namespace;
 		this.categoryId = categoryId;
 		this.category = category;
@@ -40,6 +54,7 @@ public final class EditorDocument {
 		this.skills = skills;
 		this.connections = connections;
 		this.optionalFiles = optionalFiles;
+		this.draft = draft;
 	}
 
 	public static EditorDocument create(String namespace, String categoryId, String title) {
@@ -69,6 +84,12 @@ public final class EditorDocument {
 		);
 	}
 
+	public static EditorDocument createDraft(String namespace, String categoryId) {
+		var document = create(namespace, categoryId, "新建技能树草稿");
+		return new EditorDocument(namespace, categoryId, document.category, document.definitions, document.skills,
+			document.connections, document.optionalFiles, true);
+	}
+
 	private static JsonObject emptyConnectionGroup() {
 		var group = new JsonObject();
 		group.add("bidirectional", new JsonArray());
@@ -85,7 +106,8 @@ public final class EditorDocument {
 				root.getAsJsonObject("definitions"),
 				root.getAsJsonObject("skills"),
 				root.getAsJsonObject("connections"),
-				root.has("optional") ? root.getAsJsonObject("optional") : new JsonObject()
+				root.has("optional") ? root.getAsJsonObject("optional") : new JsonObject(),
+				root.has("draft") && root.get("draft").getAsBoolean()
 		);
 	}
 
@@ -98,7 +120,12 @@ public final class EditorDocument {
 		root.add("skills", skills);
 		root.add("connections", connections);
 		root.add("optional", optionalFiles);
+		root.addProperty("draft", draft);
 		return root.toString();
+	}
+
+	public boolean isDraft() {
+		return draft;
 	}
 
 	public String getCategoryId() {

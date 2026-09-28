@@ -14,6 +14,7 @@ import net.puffish.skillsenhanced.editor.EditorDocument;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 
@@ -55,6 +56,10 @@ public final class SkillsEditorScreen extends Screen {
 	private double paletteDragStartX;
 	private double paletteDragStartY;
 	private boolean paletteDragMoved;
+	private String lastPaletteClickDefinition;
+	private long lastPaletteClickNanos;
+	private String highlightedDefinition;
+	private long highlightUntilNanos;
 	private List<String> availableCategories = List.of();
 	private String selectedCategory;
 
@@ -94,12 +99,12 @@ public final class SkillsEditorScreen extends Screen {
 		addDrawableChild(ButtonWidget.builder(Text.literal("导入分类"), button -> importSelectedCategory())
 				.dimensions(382, 7, 68, 20).build());
 		var footerButtonTop = height - CANVAS_BOTTOM + 7;
-		addDrawableChild(ButtonWidget.builder(Text.literal(connectionMode ? "结束连线" : "连线"), button -> {
+		addDrawableChild(new ConnectionModeButton(8, footerButtonTop, 58, 20, () -> connectionMode, () -> {
 			connectionMode = !connectionMode;
 			firstConnectionSkill = null;
 			status = connectionMode ? "依次点击两个技能创建连线；右键连线可删除" : "连线模式已关闭";
 			init();
-		}).dimensions(8, footerButtonTop, 58, 20).build());
+		}));
 		addDrawableChild(ButtonWidget.builder(Text.literal(exclusiveConnection ? "排斥" : "普通"), button -> {
 			exclusiveConnection = !exclusiveConnection;
 			status = exclusiveConnection ? "新连线类型：排斥" : "新连线类型：普通";
@@ -148,7 +153,11 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	public String getConnectionModeLabel() {
-		return connectionMode ? "结束连线" : "连线";
+		return "连线模式";
+	}
+
+	public boolean isConnectionModeActive() {
+		return connectionMode;
 	}
 
 	public String getConnectionTypeLabel() {
@@ -177,6 +186,9 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	public String getEditorTitle() {
+		if (document.isDraft()) {
+			return "技能树编辑器 · 新建分类草稿";
+		}
 		return document.getTitle() + "  [" + document.getNamespace() + ":" + document.getCategoryId() + "]";
 	}
 
@@ -216,7 +228,7 @@ public final class SkillsEditorScreen extends Screen {
 			status = "分类管理需要连接到服务端";
 			return;
 		}
-		openScreen(new CategoryCreateScreen(document, this, categoryActions));
+		openScreen(new CategoryCreateScreen(document, returnScreen, categoryActions));
 	}
 
 	public void openCategoryPicker() {
@@ -225,7 +237,7 @@ public final class SkillsEditorScreen extends Screen {
 			status = "正在读取可用分类…";
 			return;
 		}
-		openScreen(new CategoryPickerScreen(this, availableCategories, selectedCategory, this::selectCategory));
+		openScreen(new CategoryPickerScreen(returnScreen, availableCategories, selectedCategory, this::selectCategory));
 	}
 
 	public void importSelectedCategory() {
@@ -243,9 +255,9 @@ public final class SkillsEditorScreen extends Screen {
 			status = "分类标识格式无效：" + selectedCategory;
 			return;
 		}
-		categoryActions.importCategory(document, selectedCategory.substring(0, separator),
+		categoryActions.importCategory(selectedCategory.substring(0, separator),
 				selectedCategory.substring(separator + 1));
-		status = "正在保存当前分类并导入 " + selectedCategory + "…";
+		status = "正在导入 " + selectedCategory + "…";
 	}
 
 	private String categoryPickerLabel() {
@@ -254,6 +266,34 @@ public final class SkillsEditorScreen extends Screen {
 
 	private static String qualifiedCategory(String namespace, String categoryId) {
 		return namespace + ":" + categoryId;
+	}
+
+	private static final class ConnectionModeButton extends ButtonWidget {
+		private final BooleanSupplier active;
+
+		private ConnectionModeButton(int x, int y, int width, int height, BooleanSupplier active, Runnable onPress) {
+			super(x, y, width, height, Text.literal("连线模式"), button -> onPress.run(), DEFAULT_NARRATION_SUPPLIER);
+			this.active = active;
+		}
+
+		@Override
+		protected void renderButton(DrawContext context, int mouseX, int mouseY, float delta) {
+			var enabled = active.getAsBoolean();
+			var hovered = isHovered();
+			var x = getX();
+			var y = getY();
+			var buttonColor = enabled
+					? (hovered ? 0xff4b9a32 : 0xff3d8528)
+					: (hovered ? 0xff4b5559 : 0xff3a4145);
+			var borderColor = enabled ? 0xff64a94b : 0xff687176;
+			context.fill(x, y, x + width, y + height, buttonColor);
+			context.fill(x, y, x + width, y + 1, borderColor);
+			context.fill(x, y, x + 1, y + height, borderColor);
+			context.fill(x + width - 1, y, x + width, y + height, borderColor);
+			context.fill(x, y + height - 1, x + width, y + height, 0xff151719);
+			context.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, getMessage(),
+					x + width / 2, y + (height - 8) / 2, 0xffffffff);
+		}
 	}
 
 	public void toggleConnectionMode() {
@@ -327,6 +367,10 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	private void save() {
+		if (document.isDraft()) {
+			status = "这是临时草稿；请先导入分类或使用“新建分类”创建分类，再保存";
+			return;
+		}
 		var problems = document.validate();
 		if (!problems.isEmpty()) {
 			status = "无法保存：" + problems.get(0);
@@ -432,7 +476,7 @@ public final class SkillsEditorScreen extends Screen {
 		matrices.pop();
 	}
 
-	private void flushRenderBuffers(DrawContext context) {
+	public void flushRenderBuffers(DrawContext context) {
 		context.draw();
 		if (client != null) {
 			client.getBufferBuilders().getEntityVertexConsumers().draw();
@@ -658,6 +702,9 @@ public final class SkillsEditorScreen extends Screen {
 			}
 			drawFrame(context, skillId, pointX, pointY, size);
 			drawIcon(context, skillId, pointX, pointY, size);
+			if (isDefinitionHighlighted(document.getSkillDefinitionId(skillId))) {
+				drawHighlightFrame(context, pointX, pointY, frameSize);
+			}
 			if (hovered) {
 				var accent = document.isRootSkill(skillId) ? 0xfff6d66b : 0xffffffff;
 				drawLine(context, pointX - frameSize, pointY - frameSize, pointX + frameSize, pointY - frameSize, 1, accent);
@@ -666,6 +713,30 @@ public final class SkillsEditorScreen extends Screen {
 				drawLine(context, pointX + frameSize, pointY - frameSize, pointX + frameSize, pointY + frameSize, 1, accent);
 			}
 		}
+	}
+
+	private boolean isDefinitionHighlighted(String definitionId) {
+		if (highlightedDefinition == null) {
+			return false;
+		}
+		if (System.nanoTime() >= highlightUntilNanos) {
+			highlightedDefinition = null;
+			return false;
+		}
+		return highlightedDefinition.equals(definitionId);
+	}
+
+	private void drawHighlightFrame(DrawContext context, int x, int y, int halfSize) {
+		var outer = halfSize + 4;
+		var inner = halfSize + 2;
+		drawLine(context, x - outer, y - outer, x + outer, y - outer, 3, 0xff173b10);
+		drawLine(context, x - outer, y + outer, x + outer, y + outer, 3, 0xff173b10);
+		drawLine(context, x - outer, y - outer, x - outer, y + outer, 3, 0xff173b10);
+		drawLine(context, x + outer, y - outer, x + outer, y + outer, 3, 0xff173b10);
+		drawLine(context, x - inner, y - inner, x + inner, y - inner, 2, 0xffa5f36b);
+		drawLine(context, x - inner, y + inner, x + inner, y + inner, 2, 0xffa5f36b);
+		drawLine(context, x - inner, y - inner, x - inner, y + inner, 2, 0xffa5f36b);
+		drawLine(context, x + inner, y - inner, x + inner, y + inner, 2, 0xffa5f36b);
 	}
 
 	private void drawFrame(DrawContext context, String skillId, int x, int y, float skillSize) {
@@ -805,6 +876,19 @@ public final class SkillsEditorScreen extends Screen {
 				return true;
 			}
 			if (button == GLFW.GLFW_MOUSE_BUTTON_1) {
+				var now = System.nanoTime();
+				if (definitionId.equals(lastPaletteClickDefinition)
+						&& now - lastPaletteClickNanos <= 500_000_000L) {
+					highlightedDefinition = definitionId;
+					highlightUntilNanos = now + 500_000_000L;
+					lastPaletteClickDefinition = null;
+					draggingPaletteDefinition = null;
+					paletteDragMoved = false;
+					status = "已高亮显示所有使用定义 " + definitionId + " 的技能实例";
+					return true;
+				}
+				lastPaletteClickDefinition = definitionId;
+				lastPaletteClickNanos = now;
 				selectedPaletteDefinition = definitionId;
 				draggingPaletteDefinition = definitionId;
 				paletteDragStartX = mouseX;
@@ -868,6 +952,9 @@ public final class SkillsEditorScreen extends Screen {
 				var world = toWorld(mouseX, mouseY);
 				var placedId = document.addSkillInstance(definitionId, snap(world[0]), snap(world[1]));
 				status = placedId == null ? "无法放置技能：定义已不存在" : "已放置技能 " + placedId + "（共用定义 " + definitionId + "）";
+			}
+			if (paletteDragMoved) {
+				lastPaletteClickDefinition = null;
 			}
 			draggingPaletteDefinition = null;
 			paletteDragMoved = false;
