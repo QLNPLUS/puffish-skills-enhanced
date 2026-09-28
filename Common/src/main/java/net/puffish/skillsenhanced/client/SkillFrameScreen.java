@@ -24,7 +24,7 @@ public final class SkillFrameScreen extends Screen {
 	private String error = "";
 
 	public SkillFrameScreen(EditorDocument document, String skillId, Screen parent) {
-		super(Text.literal("技能边框"));
+		super(EditorLanguage.text("技能边框"));
 		this.document = document;
 		this.skillId = skillId;
 		this.parent = parent;
@@ -50,19 +50,24 @@ public final class SkillFrameScreen extends Screen {
 		unlockedField = addDrawableChild(field(x, 182, 154, stringAt(oldData, "unlocked", "")));
 		lockedField = addDrawableChild(field(x, 208, 154, stringAt(oldData, "locked", "")));
 		excludedField = addDrawableChild(field(x, 234, 154, stringAt(oldData, "excluded", "")));
+		availableField.setSuggestion("namespace:textures/gui/skill_available.png");
+		affordableField.setSuggestion("namespace:textures/gui/skill_affordable.png");
+		unlockedField.setSuggestion("namespace:textures/gui/skill_unlocked.png");
+		lockedField.setSuggestion("namespace:textures/gui/skill_locked.png");
+		excludedField.setSuggestion("namespace:textures/gui/skill_excluded.png");
 		setCustomFieldsActive();
-		addDrawableChild(ButtonWidget.builder(Text.literal(customFrame ? "类型: 自定义纹理" : "类型: 原版 advancement"), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(customFrame ? "类型: 自定义纹理" : "类型: 原版 advancement"), button -> {
 			customFrame = !customFrame;
 			setCustomFieldsActive();
-			button.setMessage(Text.literal(customFrame ? "类型: 自定义纹理" : "类型: 原版 advancement"));
+			button.setMessage(EditorLanguage.text(customFrame ? "类型: 自定义纹理" : "类型: 原版 advancement"));
 		}).dimensions(left, 66, 224, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("原版边框: " + FRAME_NAMES[advancementFrameIndex]), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("原版边框: " + FRAME_NAMES[advancementFrameIndex]), button -> {
 			advancementFrameIndex = (advancementFrameIndex + 1) % FRAME_NAMES.length;
-			button.setMessage(Text.literal("原版边框: " + FRAME_NAMES[advancementFrameIndex]));
+			button.setMessage(EditorLanguage.text("原版边框: " + FRAME_NAMES[advancementFrameIndex]));
 		}).dimensions(left, 92, 224, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("保存边框"), button -> save())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存边框"), button -> save())
 				.dimensions(left, 282, 106, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("返回"), button -> returnToParent())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("返回"), button -> returnToParent())
 				.dimensions(left + 118, 282, 106, 20).build());
 	}
 
@@ -75,7 +80,7 @@ public final class SkillFrameScreen extends Screen {
 	}
 
 	private TextFieldWidget field(int x, int y, int width, String value) {
-		var field = new TextFieldWidget(textRenderer, x, y, width, 20, Text.literal(""));
+		var field = new TextFieldWidget(textRenderer, x, y, width, 20, EditorLanguage.text(""));
 		field.setMaxLength(2048);
 		field.setText(value);
 		return field;
@@ -132,21 +137,21 @@ public final class SkillFrameScreen extends Screen {
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
 		EditorOverlayNavigation.renderBehind(parent, context, mouseX, mouseY, delta, width, height);
 		context.fill(width / 2 - 148, 30, width / 2 + 148, 324, 0xff202630);
-		context.drawCenteredTextWithShadow(textRenderer, Text.literal("边框与状态纹理：" + skillId), width / 2, 38, 0xffffffff);
+		context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text("边框与状态纹理：" + skillId), width / 2, 38, 0xffffffff);
 		label(context, "可用状态纹理", 135);
 		label(context, "可购买纹理", 161);
 		label(context, "已解锁纹理", 187);
 		label(context, "锁定状态纹理", 213);
 		label(context, "排斥状态纹理", 239);
-		context.drawTextWithShadow(textRenderer, Text.literal("留空状态会沿用 Pufferfish 的回退规则"), width / 2 - 136, 260, 0xffaeb7c2);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text("留空状态会沿用 Pufferfish 的回退规则"), width / 2 - 136, 260, 0xffaeb7c2);
 		if (!error.isBlank()) {
-			context.drawTextWithShadow(textRenderer, Text.literal(error), width / 2 - 136, 308, 0xffffb0a6);
+			context.drawTextWithShadow(textRenderer, EditorLanguage.text(error), width / 2 - 136, 308, 0xffffb0a6);
 		}
 		super.render(context, mouseX, mouseY, delta);
 	}
 
 	private void label(DrawContext context, String text, int y) {
-		context.drawTextWithShadow(textRenderer, Text.literal(text), width / 2 - 136, y, 0xffe2e6ea);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text(text), width / 2 - 136, y, 0xffe2e6ea);
 	}
 
 	private static String stringAt(JsonObject object, String key, String fallback) {

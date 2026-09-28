@@ -243,7 +243,7 @@ public final class EditorStore {
 		var packMetadata = new JsonObject();
 		var pack = new JsonObject();
 		pack.addProperty("pack_format", DATA_PACK_FORMAT);
-		pack.addProperty("description", "Pufferfish's Skills Enhanced editor output");
+		pack.addProperty("description", "可视化技能树编辑器生成的数据包");
 		packMetadata.add("pack", pack);
 		writeAtomic(root.resolve("pack.mcmeta"), GSON.toJson(packMetadata));
 	}

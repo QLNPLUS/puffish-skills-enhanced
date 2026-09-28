@@ -86,7 +86,7 @@ public final class SkillsEditorScreen extends Screen {
 
 	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler, boolean externalChrome,
 			CategoryActions categoryActions) {
-		super(Text.literal("技能树编辑器"));
+		super(EditorLanguage.text("技能树编辑器"));
 		this.document = document;
 		this.saveHandler = saveHandler;
 		this.externalChrome = externalChrome;
@@ -101,16 +101,16 @@ public final class SkillsEditorScreen extends Screen {
 		if (externalChrome) {
 			return;
 		}
-		addDrawableChild(ButtonWidget.builder(Text.literal("新增技能"), button -> createSkill())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("新增技能"), button -> createSkill())
 				.dimensions(8, 7, 68, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("分类设置"), button -> openScreen(new CategoryPropertiesScreen(document, this)))
-				.dimensions(80, 7, 72, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("新建分类"), button -> openCreateCategory())
-				.dimensions(158, 7, 72, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal(categoryPickerLabel()), button -> openCategoryPicker())
-				.dimensions(234, 7, 144, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("导入分类"), button -> importSelectedCategory())
-				.dimensions(382, 7, 68, 20).build());
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("分类设置"), button -> openScreen(new CategoryPropertiesScreen(document, this)))
+				.dimensions(84, 7, 72, 20).build());
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("新建分类"), button -> openCreateCategory())
+				.dimensions(164, 7, 72, 20).build());
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(categoryPickerLabel()), button -> openCategoryPicker())
+				.dimensions(244, 7, 144, 20).build());
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("导入分类"), button -> importSelectedCategory())
+				.dimensions(396, 7, 68, 20).build());
 		var footerButtonTop = height - CANVAS_BOTTOM + 7;
 		addDrawableChild(new ConnectionModeButton(8, footerButtonTop, 58, 20, () -> connectionMode, () -> {
 			connectionMode = !connectionMode;
@@ -118,23 +118,25 @@ public final class SkillsEditorScreen extends Screen {
 			status = connectionMode ? "依次点击两个技能创建连线；右键连线可删除" : "连线模式已关闭";
 			init();
 		}));
-		addDrawableChild(ButtonWidget.builder(Text.literal(exclusiveConnection ? "排斥" : "普通"), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(exclusiveConnection ? "排斥" : "普通"), button -> {
 			exclusiveConnection = !exclusiveConnection;
 			status = exclusiveConnection ? "新连线类型：排斥" : "新连线类型：普通";
 			init();
 		}).dimensions(70, footerButtonTop, 46, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal(bidirectional ? "双向" : "单向"), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(bidirectional ? "双向" : "单向"), button -> {
 			bidirectional = !bidirectional;
 			status = bidirectional ? "新连线方向：双向" : "新连线方向：单向";
 			init();
 		}).dimensions(120, footerButtonTop, 46, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("预览: " + PREVIEW_STATES[previewState]), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("预览: " + PREVIEW_STATES[previewState]), button -> {
 			previewState = (previewState + 1) % PREVIEW_STATES.length;
-			button.setMessage(Text.literal("预览: " + PREVIEW_STATES[previewState]));
+			button.setMessage(EditorLanguage.text("预览: " + PREVIEW_STATES[previewState]));
 		}).dimensions(170, footerButtonTop, 72, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("保存并重载"), button -> save())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("?"), button -> openHelp())
+				.dimensions(width - 180, 7, 30, 20).build());
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存并重载"), button -> save())
 				.dimensions(width - 144, 7, 88, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("关闭"), button -> close())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("关闭"), button -> close())
 				.dimensions(width - 50, 7, 42, 20).build());
 	}
 
@@ -158,7 +160,7 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	public String getStatus() {
-		return status;
+		return EditorLanguage.translate(status);
 	}
 
 	public String getZoomLabel() {
@@ -166,7 +168,7 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	public String getConnectionModeLabel() {
-		return "连线模式";
+		return EditorLanguage.translate("连线模式");
 	}
 
 	public boolean isConnectionModeActive() {
@@ -174,15 +176,15 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	public String getConnectionTypeLabel() {
-		return exclusiveConnection ? "排斥" : "普通";
+		return EditorLanguage.translate(exclusiveConnection ? "排斥" : "普通");
 	}
 
 	public String getConnectionDirectionLabel() {
-		return bidirectional ? "双向" : "单向";
+		return EditorLanguage.translate(bidirectional ? "双向" : "单向");
 	}
 
 	public String getPreviewLabel() {
-		return PREVIEW_STATES[previewState];
+		return EditorLanguage.translate(PREVIEW_STATES[previewState]);
 	}
 
 	public boolean isPaletteDefinitionSelected(String definitionId) {
@@ -200,9 +202,9 @@ public final class SkillsEditorScreen extends Screen {
 
 	public String getEditorTitle() {
 		if (document.isDraft()) {
-			return "技能树编辑器 · 新建分类草稿";
+			return EditorLanguage.translate("技能树编辑器 · 新建分类草稿");
 		}
-		return document.getTitle() + "  [" + document.getNamespace() + ":" + document.getCategoryId() + "]";
+		return EditorLanguage.translate(document.getTitle()) + "  [" + document.getNamespace() + ":" + document.getCategoryId() + "]";
 	}
 
 	public List<String> getAvailableCategories() {
@@ -247,6 +249,11 @@ public final class SkillsEditorScreen extends Screen {
 		openScreen(screen == null ? new CategoryCreateScreen(document, returnScreen, categoryActions) : screen);
 	}
 
+	public void openHelp() {
+		var screen = createExternalForm("help", new Class<?>[]{SkillsEditorScreen.class, Screen.class}, this, returnScreen);
+		openScreen(screen == null ? new EditorHelpScreen(returnScreen) : screen);
+	}
+
 	public void openCategoryPicker() {
 		if (availableCategories.isEmpty()) {
 			requestCategories();
@@ -277,7 +284,7 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	private String categoryPickerLabel() {
-		return selectedCategory == null ? "选择分类 ▾" : selectedCategory + " ▾";
+		return selectedCategory == null ? EditorLanguage.translate("选择分类 ▾") : selectedCategory + " ▾";
 	}
 
 	private static String qualifiedCategory(String namespace, String categoryId) {
@@ -288,7 +295,7 @@ public final class SkillsEditorScreen extends Screen {
 		private final BooleanSupplier active;
 
 		private ConnectionModeButton(int x, int y, int width, int height, BooleanSupplier active, Runnable onPress) {
-			super(x, y, width, height, Text.literal("连线模式"), button -> onPress.run(), DEFAULT_NARRATION_SUPPLIER);
+			super(x, y, width, height, EditorLanguage.text("连线模式"), button -> onPress.run(), DEFAULT_NARRATION_SUPPLIER);
 			this.active = active;
 		}
 
@@ -407,11 +414,11 @@ public final class SkillsEditorScreen extends Screen {
 		drawSkillSidebar(context, mouseX, mouseY);
 
 		context.fill(0, 0, width, CANVAS_TOP, 0xff242832);
-		context.drawTextWithShadow(textRenderer, Text.literal(getEditorTitle()), 460, 12, 0xffeeeeee);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text(getEditorTitle()), 478, 12, 0xffeeeeee);
 		context.fill(0, height - CANVAS_BOTTOM, width, height, 0xff242832);
 		var footerStatusCenter = (SIDEBAR_WIDTH + 10 + width - 74) / 2;
-		context.drawCenteredTextWithShadow(textRenderer, Text.literal(status), footerStatusCenter, height - 21, 0xffeeeeee);
-		context.drawTextWithShadow(textRenderer, Text.literal(getZoomLabel()), width - 52, height - 21, 0xffbbbbbb);
+		context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text(status), footerStatusCenter, height - 21, 0xffeeeeee);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text(getZoomLabel()), width - 52, height - 21, 0xffbbbbbb);
 		super.render(context, mouseX, mouseY, delta);
 		if (!EditorOverlayNavigation.isRenderingBehind()) {
 			renderExternalOverlays(context, mouseX, mouseY);
@@ -484,12 +491,12 @@ public final class SkillsEditorScreen extends Screen {
 			var title = document.getSkillTitle(hoveredSkill);
 			var description = document.getDefinitionString(hoveredSkill, "description", "");
 			var lines = new java.util.ArrayList<Text>();
-			lines.add(Text.literal(title));
+			lines.add(EditorLanguage.text(title));
 			if (!description.isBlank()) {
-				lines.add(Text.literal(description).formatted(net.minecraft.util.Formatting.GRAY));
+				lines.add(EditorLanguage.text(description).formatted(net.minecraft.util.Formatting.GRAY));
 			}
 			if (client != null && client.options.advancedItemTooltips) {
-				lines.add(Text.literal(hoveredSkill).formatted(net.minecraft.util.Formatting.DARK_GRAY));
+				lines.add(EditorLanguage.text(hoveredSkill).formatted(net.minecraft.util.Formatting.DARK_GRAY));
 			}
 			context.drawTooltip(textRenderer, lines, mouseX, mouseY);
 		}
@@ -520,16 +527,16 @@ public final class SkillsEditorScreen extends Screen {
 		var bottom = Math.max(CANVAS_TOP, height - CANVAS_BOTTOM);
 		context.fill(0, CANVAS_TOP, SIDEBAR_WIDTH, bottom, 0xff171b22);
 		context.fill(SIDEBAR_WIDTH - 1, CANVAS_TOP, SIDEBAR_WIDTH, bottom, 0xffa99a68);
-		context.drawTextWithShadow(textRenderer, Text.literal("技能库"), 10, 40, 0xffffffff);
-		context.drawText(textRenderer, "拖入画布放置 · …编辑", 10, 49, 0xffaeb7c2, false);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text("技能库"), 10, 40, 0xffffffff);
+		context.drawText(textRenderer, EditorLanguage.translate("拖入画布放置 · …编辑"), 10, 49, 0xffaeb7c2, false);
 		var definitionIds = document.getDefinitionIds();
-		context.drawTextWithShadow(textRenderer, Text.literal(Integer.toString(definitionIds.size())), SIDEBAR_WIDTH - 22, 40, 0xffb8c2cc);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text(Integer.toString(definitionIds.size())), SIDEBAR_WIDTH - 22, 40, 0xffb8c2cc);
 		var listBottom = bottom - 8;
 		var visibleRows = Math.max(0, (listBottom - SIDEBAR_LIST_TOP) / SIDEBAR_ROW_HEIGHT);
 		var maxScroll = Math.max(0, definitionIds.size() - visibleRows);
 		sidebarScroll = Math.max(0, Math.min(sidebarScroll, maxScroll));
 		if (definitionIds.isEmpty()) {
-			context.drawTextWithShadow(textRenderer, Text.literal("创建技能后会显示在这里"), 10, SIDEBAR_LIST_TOP + 4, 0xffaeb7c2);
+			context.drawTextWithShadow(textRenderer, EditorLanguage.text("创建技能后会显示在这里"), 10, SIDEBAR_LIST_TOP + 4, 0xffaeb7c2);
 			return;
 		}
 		for (int row = 0; row < visibleRows; row++) {
@@ -545,13 +552,13 @@ public final class SkillsEditorScreen extends Screen {
 			drawDefinitionFrame(context, definitionId, 24, rowY + 18, 0.72f);
 			drawIcon(context, definitionId, 24, rowY + 18, 0.72f);
 			var title = textRenderer.trimToWidth(document.getSkillTitle(definitionId), SIDEBAR_WIDTH - 66);
-			context.drawTextWithShadow(textRenderer, Text.literal(title), 41, rowY + 6, 0xffeeeeee);
+			context.drawTextWithShadow(textRenderer, EditorLanguage.text(title), 41, rowY + 6, 0xffeeeeee);
 			var idText = textRenderer.trimToWidth(definitionId, SIDEBAR_WIDTH - 66);
 			context.drawText(textRenderer, idText, 41, rowY + 20, 0xffaeb7c2, false);
 			var uses = document.getDefinitionUseCount(definitionId);
 			context.drawText(textRenderer, Integer.toString(uses), SIDEBAR_WIDTH - 48, rowY + 20, 0xff9ea8b2, false);
 			context.fill(SIDEBAR_WIDTH - 32, rowY + 9, SIDEBAR_WIDTH - 10, rowY + 31, hovered ? 0xff625a43 : 0xff3d4148);
-			context.drawCenteredTextWithShadow(textRenderer, Text.literal("…"), SIDEBAR_WIDTH - 21, rowY + 15, 0xffffffff);
+			context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text("…"), SIDEBAR_WIDTH - 21, rowY + 15, 0xffffffff);
 		}
 	}
 
@@ -601,7 +608,7 @@ public final class SkillsEditorScreen extends Screen {
 		drawDefinitionFrame(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
 		drawIcon(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
 		context.drawTextWithShadow(textRenderer,
-				Text.literal(textRenderer.trimToWidth(document.getSkillTitle(draggingPaletteDefinition), 102)),
+				EditorLanguage.text(textRenderer.trimToWidth(document.getSkillTitle(draggingPaletteDefinition), 102)),
 				left + 42, top + 8, 0xffffffff);
 		context.drawText(textRenderer,
 				textRenderer.trimToWidth(draggingPaletteDefinition, 102), left + 42, top + 22, 0xffb8c2cc, false);
@@ -685,10 +692,7 @@ public final class SkillsEditorScreen extends Screen {
 		if (firstConnectionSkill != null && document.getSkills().has(firstConnectionSkill)) {
 			var x = document.getSkillX(firstConnectionSkill);
 			var y = document.getSkillY(firstConnectionSkill);
-			drawLine(context, x - 14, y - 14, x + 14, y - 14, 2, 0xfff4d36b);
-			drawLine(context, x - 14, y + 14, x + 14, y + 14, 2, 0xfff4d36b);
-			drawLine(context, x - 14, y - 14, x - 14, y + 14, 2, 0xfff4d36b);
-			drawLine(context, x + 14, y - 14, x + 14, y + 14, 2, 0xfff4d36b);
+			drawRoundedOutline(context, x, y, 14, 5, 1, 0xfff4d36b);
 		}
 	}
 
@@ -728,9 +732,8 @@ public final class SkillsEditorScreen extends Screen {
 			}
 			if (hovered) {
 				var accent = document.isRootSkill(skillId) ? 0xfff6d66b : 0xffffffff;
-				var radius = Math.max(4, Math.min(9, frameSize / 2));
-				drawRoundedOutline(context, pointX, pointY, frameSize + 2, radius + 2, 2, 0xff171a1c);
-				drawRoundedOutline(context, pointX, pointY, frameSize, radius, 2, accent);
+				var radius = Math.max(5, Math.min(11, frameSize / 2));
+				drawRoundedOutline(context, pointX, pointY, frameSize, radius, 1, accent);
 			}
 		}
 	}
@@ -747,11 +750,8 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	private void drawHighlightFrame(DrawContext context, int x, int y, int halfSize) {
-		var outer = halfSize + 4;
-		var inner = halfSize + 2;
 		var radius = Math.max(5, Math.min(12, halfSize / 2));
-		drawRoundedOutline(context, x, y, outer, radius + 2, 3, 0xff173b10);
-		drawRoundedOutline(context, x, y, inner, radius, 2, 0xffa5f36b);
+		drawRoundedOutline(context, x, y, halfSize + 3, radius, 2, 0xffa5f36b);
 	}
 
 	private void drawRoundedOutline(DrawContext context, int centerX, int centerY, int halfSize,
@@ -769,22 +769,22 @@ public final class SkillsEditorScreen extends Screen {
 			var xEnd = left + size - outerInset;
 			var y = top + row;
 			if (row < thickness || row >= size - thickness || innerSize <= 0) {
-				context.fill(xStart, y, xEnd, y + 1, color);
+				drawAntialiasedSpan(context, xStart, xEnd, y, color);
 				continue;
 			}
 			var innerInset = roundedCornerInset(row - thickness, innerSize, innerRadius);
 			var innerLeft = left + thickness + innerInset;
 			var innerRight = left + size - thickness - innerInset;
 			if (innerLeft <= xStart || innerRight >= xEnd || innerLeft >= innerRight) {
-				context.fill(xStart, y, xEnd, y + 1, color);
+				drawAntialiasedSpan(context, xStart, xEnd, y, color);
 			} else {
-				context.fill(xStart, y, innerLeft, y + 1, color);
-				context.fill(innerRight, y, xEnd, y + 1, color);
+				drawAntialiasedSpan(context, xStart, innerLeft, y, color);
+				drawAntialiasedSpan(context, innerRight, xEnd, y, color);
 			}
 		}
 	}
 
-	private int roundedCornerInset(int row, int size, int radius) {
+	private float roundedCornerInset(int row, int size, int radius) {
 		if (radius <= 0) {
 			return 0;
 		}
@@ -794,7 +794,29 @@ public final class SkillsEditorScreen extends Screen {
 		}
 		var distance = radius - edgeDepth - 0.5;
 		var inset = radius - Math.sqrt(Math.max(0.0, radius * radius - distance * distance));
-		return Math.max(0, (int) Math.ceil(inset));
+		return (float) Math.max(0.0, inset);
+	}
+
+	private void drawAntialiasedSpan(DrawContext context, float start, float end, int y, int color) {
+		if (end <= start) return;
+		var first = (int) Math.floor(start);
+		var last = (int) Math.ceil(end) - 1;
+		if (first == last) {
+			context.fill(first, y, first + 1, y + 1, withCoverage(color, end - start));
+			return;
+		}
+		var firstCoverage = first + 1 - start;
+		context.fill(first, y, first + 1, y + 1, withCoverage(color, firstCoverage));
+		if (first + 1 < last) {
+			context.fill(first + 1, y, last, y + 1, color);
+		}
+		var lastCoverage = end - last;
+		context.fill(last, y, last + 1, y + 1, withCoverage(color, lastCoverage));
+	}
+
+	private int withCoverage(int color, float coverage) {
+		var alpha = Math.max(0, Math.min(255, Math.round(((color >>> 24) & 0xff) * coverage)));
+		return (color & 0x00ffffff) | (alpha << 24);
 	}
 
 	private void drawSelectionBox(DrawContext context) {
@@ -882,7 +904,7 @@ public final class SkillsEditorScreen extends Screen {
 			var textureId = identifier(texture);
 			if (textureId == null) {
 				context.fill(x - halfSize, y - halfSize, x + halfSize, y + halfSize, 0xff4b2630);
-				context.drawCenteredTextWithShadow(textRenderer, Text.literal("?"), x, y - 4, 0xffffaaaa);
+				context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text("?"), x, y - 4, 0xffffaaaa);
 			} else {
 				context.drawTexture(textureId, x - halfSize, y - halfSize, 0, 0, size, size, size, size);
 			}

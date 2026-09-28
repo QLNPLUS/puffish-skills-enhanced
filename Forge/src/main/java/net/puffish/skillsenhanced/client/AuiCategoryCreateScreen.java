@@ -29,7 +29,7 @@ final class AuiCategoryCreateScreen extends AuiEditorFormScreen {
 	protected void buildForm(Document page) {
 		var content = new StringBuilder();
 		content.append(field("new-category-namespace", "命名空间", editor.getNamespace()))
-				.append(field("new-category-id", "分类 ID", ""))
+				.append(field("new-category-id", "分类 ID", "", "combat/weapon"))
 				.append("<p class=\"hint\">分类 ID 支持使用 / 创建子目录，例如 combat/weapon。</p>");
 		setContent(page, content.toString());
 	}

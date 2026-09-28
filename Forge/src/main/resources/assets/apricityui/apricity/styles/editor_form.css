@@ -93,6 +93,7 @@ body {
 }
 
 .field-input { height: 21px; }
+.field-input::placeholder { color: #737e84; opacity: 1; }
 .field-area { min-height: 54px; resize: vertical; }
 .field-input:focus, .field-area:focus { outline: 1px solid var(--bedrock-green-bright); border-color: var(--bedrock-green-bright); }
 .field-area.code { min-height: 180px; white-space: pre; line-height: 1.35; }

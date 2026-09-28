@@ -48,7 +48,7 @@ public final class ForgeClientHooks {
 		} catch (RuntimeException exception) {
 			var client = MinecraftClient.getInstance();
 			if (client.player != null) {
-				client.player.sendMessage(Text.literal("无法打开技能编辑器：" + exception.getMessage()), false);
+				client.player.sendMessage(EditorLanguage.text("无法打开技能编辑器：" + exception.getMessage()), false);
 			}
 		}
 	}

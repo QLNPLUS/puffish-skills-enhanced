@@ -1,8 +1,8 @@
-# Pufferfish's Skills Enhanced
+# 可视化技能树编辑器
 
-Create and edit Pufferfish's Skills categories in game, without hand-editing every data pack JSON file.
+An in-game visual skill tree editor add-on for Pufferfish's Skills. Create and edit categories without hand-editing every data pack JSON file.
 
-Pufferfish's Skills Enhanced 为 Pufferfish's Skills 提供游戏内技能树编辑器。你可以创建或导入分类，在画布上摆放技能、调整连线，并编辑技能定义、奖励和分类设置。
+为 Pufferfish's Skills 提供游戏内技能树编辑器。你可以创建或导入分类，在画布上摆放技能、调整连线，并编辑技能定义、奖励和分类设置。
 
 ## Features
 

@@ -39,11 +39,11 @@ final class AuiSkillFrameScreen extends AuiEditorFormScreen {
 				.append(button("toggle-type", "类型: " + (customFrame ? "自定义纹理" : "原版 advancement"), "", "frame-type"))
 				.append(button("cycle-frame", "原版边框: " + FRAME_NAMES[frameIndex], "", "frame-name"))
 				.append("</div><div class=\"section-title\">自定义状态纹理</div>")
-				.append(field("frame-available", "可用", stringAt(data, "available", "")))
-				.append(field("frame-affordable", "可购买", stringAt(data, "affordable", "")))
-				.append(field("frame-unlocked", "已解锁", stringAt(data, "unlocked", "")))
-				.append(field("frame-locked", "已锁定", stringAt(data, "locked", "")))
-				.append(field("frame-excluded", "已排斥", stringAt(data, "excluded", "")))
+				.append(field("frame-available", "可用", stringAt(data, "available", ""), "namespace:textures/gui/skill_available.png"))
+				.append(field("frame-affordable", "可购买", stringAt(data, "affordable", ""), "namespace:textures/gui/skill_affordable.png"))
+				.append(field("frame-unlocked", "已解锁", stringAt(data, "unlocked", ""), "namespace:textures/gui/skill_unlocked.png"))
+				.append(field("frame-locked", "已锁定", stringAt(data, "locked", ""), "namespace:textures/gui/skill_locked.png"))
+				.append(field("frame-excluded", "已排斥", stringAt(data, "excluded", ""), "namespace:textures/gui/skill_excluded.png"))
 				.append("<p class=\"hint\">advancement 使用 task、goal 或 challenge 边框。纹理模式至少需要填写可用和已解锁纹理；其余状态可留空并沿用原版回退规则。</p>");
 		setContent(page, content.toString());
 	}

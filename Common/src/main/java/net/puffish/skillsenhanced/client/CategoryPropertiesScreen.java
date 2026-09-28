@@ -32,7 +32,7 @@ public final class CategoryPropertiesScreen extends Screen {
 	}
 
 	public CategoryPropertiesScreen(EditorDocument document, SkillsEditorScreen parent, Screen returnScreen) {
-		super(Text.literal("分类设置"));
+		super(EditorLanguage.text("分类设置"));
 		this.document = document;
 		this.parent = parent;
 		this.returnScreen = returnScreen;
@@ -51,8 +51,10 @@ public final class CategoryPropertiesScreen extends Screen {
 		titleField = addDrawableChild(field(fieldX, 52, 152, document.getCategoryString("title", document.getCategoryId())));
 		descriptionField = addDrawableChild(field(fieldX, 78, 152, document.getCategoryString("description", "")));
 		iconField = addDrawableChild(field(fieldX, 104, 152, document.getCategoryIconValue()));
+		updateIconSuggestion();
 		backgroundField = addDrawableChild(field(fieldX, 156, 152,
 				document.getCategoryBackgroundTexture("minecraft:textures/gui/advancements/backgrounds/stone.png")));
+		backgroundField.setSuggestion("namespace:textures/gui/category_background.png");
 		backgroundWidthField = addDrawableChild(field(fieldX, 212, 68, Integer.toString(document.getCategoryBackgroundWidth())));
 		backgroundHeightField = addDrawableChild(field(fieldX + 78, 212, 68, Integer.toString(document.getCategoryBackgroundHeight())));
 		pointsField = addDrawableChild(field(fieldX, 238, 152, Integer.toString(document.getCategoryInt("starting_points", 0))));
@@ -60,21 +62,22 @@ public final class CategoryPropertiesScreen extends Screen {
 		backgroundWidthField.setEditable(customBackground);
 		backgroundHeightField.setEditable(customBackground);
 
-		addDrawableChild(ButtonWidget.builder(Text.literal("图标类型: " + iconType), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("图标类型: " + iconType), button -> {
 			iconType = switch (iconType) {
 				case "item" -> "effect";
 				case "effect" -> "texture";
 				default -> "item";
 			};
-			button.setMessage(Text.literal("图标类型: " + iconType));
+			button.setMessage(EditorLanguage.text("图标类型: " + iconType));
+			updateIconSuggestion();
 		}).dimensions(left, 104, 102, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal(customBackground ? "背景格式: 自定义" : "背景格式: 原版平铺"), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(customBackground ? "背景格式: 自定义" : "背景格式: 原版平铺"), button -> {
 			customBackground = !customBackground;
 			backgroundWidthField.setEditable(customBackground);
 			backgroundHeightField.setEditable(customBackground);
-			button.setMessage(Text.literal(customBackground ? "背景格式: 自定义" : "背景格式: 原版平铺"));
+			button.setMessage(EditorLanguage.text(customBackground ? "背景格式: 自定义" : "背景格式: 原版平铺"));
 		}).dimensions(left, 130, 102, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("背景定位: " + positionLabel(backgroundPosition)), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("背景定位: " + positionLabel(backgroundPosition)), button -> {
 			backgroundPosition = switch (backgroundPosition) {
 				case "none" -> "tile";
 				case "tile" -> "fill";
@@ -82,17 +85,21 @@ public final class CategoryPropertiesScreen extends Screen {
 				case "fill_width" -> "fill_height";
 				default -> "none";
 			};
-			button.setMessage(Text.literal("背景定位: " + positionLabel(backgroundPosition)));
+			button.setMessage(EditorLanguage.text("背景定位: " + positionLabel(backgroundPosition)));
 		}).dimensions(left, 178, 194, 20).build());
 		addToggle(left, 290, "默认解锁", unlockedByDefault, value -> unlockedByDefault = value);
 		addToggle(left, 316, "根技能互斥", exclusiveRoot, value -> exclusiveRoot = value);
 		addToggle(left, 342, "死亡时清空", eraseOnDeath, value -> eraseOnDeath = value);
-		addDrawableChild(ButtonWidget.builder(Text.literal(experienceButtonLabel()), button -> openExperience())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(experienceButtonLabel()), button -> openExperience())
 				.dimensions(left, 368, 194, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("保存设置"), button -> save())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存设置"), button -> save())
 				.dimensions(left, 398, 126, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("返回"), button -> returnToParent())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("返回"), button -> returnToParent())
 				.dimensions(left + 136, 398, 58, 20).build());
+	}
+
+	private void updateIconSuggestion() {
+		iconField.setSuggestion(iconType.equals("texture") ? "namespace:textures/gui/category_icon.png" : "");
 	}
 
 	private String experienceButtonLabel() {
@@ -125,10 +132,10 @@ public final class CategoryPropertiesScreen extends Screen {
 
 	private void addToggle(int x, int y, String label, boolean initial, BooleanSetter setter) {
 		var state = new boolean[]{initial};
-		addDrawableChild(ButtonWidget.builder(Text.literal(label + ": " + onOff(initial)), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(label + ": " + onOff(initial)), button -> {
 			state[0] = !state[0];
 			setter.set(state[0]);
-			button.setMessage(Text.literal(label + ": " + onOff(state[0])));
+			button.setMessage(EditorLanguage.text(label + ": " + onOff(state[0])));
 		}).dimensions(x, y, 194, 20).build());
 	}
 
@@ -137,7 +144,7 @@ public final class CategoryPropertiesScreen extends Screen {
 	}
 
 	private TextFieldWidget field(int x, int y, int width, String value) {
-		var field = new TextFieldWidget(textRenderer, x, y, width, 20, Text.literal(""));
+		var field = new TextFieldWidget(textRenderer, x, y, width, 20, EditorLanguage.text(""));
 		field.setMaxLength(2048);
 		field.setText(value);
 		return field;
@@ -203,22 +210,22 @@ public final class CategoryPropertiesScreen extends Screen {
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
 		EditorOverlayNavigation.renderBehind(returnScreen, context, mouseX, mouseY, delta, width, height);
 		context.fill(width / 2 - 142, 30, width / 2 + 142, 432, 0xff202630);
-		context.drawCenteredTextWithShadow(textRenderer, Text.literal("分类设置："
+		context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text("分类设置："
 				+ document.getNamespace() + ":" + document.getCategoryId()), width / 2, 36, 0xffffffff);
 		label(context, "标题", 57);
 		label(context, "说明", 83);
 		label(context, "分类图标 ID", 109);
 		label(context, "背景纹理 ID", 161);
-		context.drawTextWithShadow(textRenderer, Text.literal("宽"), width / 2 - 22, 201, 0xffe2e6ea);
-		context.drawTextWithShadow(textRenderer, Text.literal("高"), width / 2 + 56, 201, 0xffe2e6ea);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text("宽"), width / 2 - 22, 201, 0xffe2e6ea);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text("高"), width / 2 + 56, 201, 0xffe2e6ea);
 		label(context, "起始点数", 243);
 		label(context, "点数上限", 269);
-		context.drawTextWithShadow(textRenderer, Text.literal("experience.json 可设置等级曲线、上限、来源和死亡重置"), width / 2 - 130, 428, 0xffaeb7c2);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text("experience.json 可设置等级曲线、上限、来源和死亡重置"), width / 2 - 130, 428, 0xffaeb7c2);
 		super.render(context, mouseX, mouseY, delta);
 	}
 
 	private void label(DrawContext context, String label, int y) {
-		context.drawTextWithShadow(textRenderer, Text.literal(label), width / 2 - 130, y, 0xffe2e6ea);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text(label), width / 2 - 130, y, 0xffe2e6ea);
 	}
 
 	@Override

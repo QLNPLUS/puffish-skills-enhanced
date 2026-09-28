@@ -72,11 +72,11 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 		}
 		var titleElement = page.getElementById("form-title");
 		if (titleElement != null) {
-			titleElement.setTextContent(title());
+			titleElement.setTextContent(EditorLanguage.translate(title()));
 		}
 		var primaryAction = page.getElementById("form-primary-action");
 		if (primaryAction != null) {
-			primaryAction.setTextContent(primaryActionLabel());
+			primaryAction.setTextContent(EditorLanguage.translate(primaryActionLabel()));
 		}
 		var window = page.getElementById("form-window");
 		if (window != null) {
@@ -92,7 +92,7 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	protected final void setContent(Document page, String html) {
 		var content = page.getElementById("form-content");
 		if (content != null) {
-			content.setInnerHTML(html);
+			content.setInnerHTML(EditorLanguage.translateHtml(html));
 		}
 	}
 
@@ -115,7 +115,7 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	protected final void setText(Document page, String id, String text) {
 		var element = element(page, id);
 		if (element != null) {
-			element.setTextContent(text == null ? "" : text);
+			element.setTextContent(EditorLanguage.translate(text == null ? "" : text));
 		}
 	}
 
@@ -135,9 +135,14 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	}
 
 	protected final String field(String id, String label, String value) {
+		return field(id, label, value, "");
+	}
+
+	protected final String field(String id, String label, String value, String placeholder) {
 		return "<div class=\"field-row\"><label class=\"field-label\" for=\"" + escapeHtml(id)
 				+ "\">" + escapeHtml(label) + "</label><input class=\"field-input\" id=\"" + escapeHtml(id)
-				+ "\" type=\"text\" value=\"" + escapeHtml(value) + "\"></div>";
+				+ "\" type=\"text\" value=\"" + escapeHtml(value) + "\" placeholder=\""
+				+ escapeHtml(placeholder) + "\"></div>";
 	}
 
 	protected final String textArea(String id, String label, String value, String classes) {

@@ -12,6 +12,6 @@ plugins {
 	id("dev.architectury.loom") version "1.6.422" apply false
 }
 
-rootProject.name = "Pufferfish's Skills Enhanced"
+rootProject.name = "可视化技能树编辑器"
 
 include("Common", "Forge")

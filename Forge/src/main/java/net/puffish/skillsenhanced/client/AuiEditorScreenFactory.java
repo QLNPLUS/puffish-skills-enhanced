@@ -23,4 +23,8 @@ public final class AuiEditorScreenFactory {
 	public static Screen skill(EditorDocument document, String skillId, SkillsEditorScreen canvas, Screen returnScreen) {
 		return new AuiSkillPropertiesScreen(document, skillId, canvas, returnScreen, true);
 	}
+
+	public static Screen help(SkillsEditorScreen canvas, Screen returnScreen) {
+		return new AuiEditorHelpScreen(returnScreen);
+	}
 }

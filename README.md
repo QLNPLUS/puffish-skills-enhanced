@@ -1,4 +1,4 @@
-# Pufferfish's Skills Enhanced
+# 可视化技能树编辑器
 
 独立 Forge 附属 mod，为 Pufferfish's Skills 提供游戏内技能树编辑器。它以当前世界的数据包为保存目标，不修改或复制原 mod 的代码。
 
@@ -15,6 +15,21 @@
 - 分类面板编辑图标、原版平铺背景或自定义背景及其缩放方式
 - 分类经验设置支持等级上限、死亡时重置、每级经验表达式或数值列表，以及可扩展的经验来源 JSON
 - 保存后写入当前存档 `datapacks/puffish_skills_enhanced`，自动启用数据包并触发重载
+
+## 奖励示例
+
+Pufferfish's Skills 使用命令奖励发放物品，例如在技能解锁时给予玩家一颗钻石：
+
+```json
+{
+  "type": "puffish_skills:command",
+  "data": {
+    "command": "give @s minecraft:diamond"
+  }
+}
+```
+
+新增命令奖励时，编辑器会自动填入这个可直接修改的示例。
 
 ## 指令
 

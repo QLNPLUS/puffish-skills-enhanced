@@ -59,7 +59,8 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 					.append(field("definition-id", "定义 ID", definitionId))
 					.append(field("definition-title", "标题", editor.getDefinitionStringById(definitionId, "title", definitionId)))
 					.append(textArea("definition-description", "说明", editor.getDefinitionStringById(definitionId, "description", ""), ""))
-					.append(field("definition-icon", "图标值", editor.getIconValueByDefinitionId(definitionId)))
+					.append(field("definition-icon", "图标值", editor.getIconValueByDefinitionId(definitionId),
+						iconType.equals("texture") ? "namespace:textures/gui/skill_icon.png" : ""))
 					.append(field("definition-size", "size", Float.toString(editor.getDefinitionFloatById(definitionId, "size", 1f))))
 					.append("<div class=\"button-row\">")
 					.append(button("cycle-icon", "图标类型: " + iconType, "", "icon-type"))
@@ -105,6 +106,9 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 			case "cycle-icon" -> {
 				iconType = switch (iconType) { case "item" -> "effect"; case "effect" -> "texture"; default -> "item"; };
 				setText(page, "icon-type", "图标类型: " + iconType);
+				var iconField = element(page, "definition-icon");
+				if (iconField != null) iconField.setAttribute("placeholder",
+						iconType.equals("texture") ? "namespace:textures/gui/skill_icon.png" : "");
 			}
 			case "open-frame" -> {
 				if (applyDefinition(page)) showScreen(new AuiSkillFrameScreen(editor, definitionId, this));

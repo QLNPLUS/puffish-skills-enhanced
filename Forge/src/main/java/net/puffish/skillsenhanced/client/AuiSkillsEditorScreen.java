@@ -4,9 +4,6 @@ import com.sighs.apricityui.event.Event;
 import com.sighs.apricityui.event.MouseEvent;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
-import com.sighs.apricityui.render.Base;
-import com.sighs.apricityui.render.Mask;
-import com.sighs.apricityui.render.RenderNode;
 import com.sighs.apricityui.screen.ApricityScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -18,7 +15,6 @@ import java.util.function.Consumer;
 
 /** AUI chrome around the existing Minecraft-native skill graph renderer and editor actions. */
 public final class AuiSkillsEditorScreen extends ApricityScreen {
-	private static final float CATEGORY_MENU_LAYER_Z = 600.0f;
 	private final EditorDocument document;
 	private final Consumer<EditorDocument> saveHandler;
 	private final CategoryActions categoryActions;
@@ -86,7 +82,6 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		canvas.renderExternalPaletteIcons(context, mouseX, mouseY);
 		if (!EditorOverlayNavigation.isRenderingBehind()) {
 			canvas.renderExternalOverlays(context, mouseX, mouseY);
-			renderCategoryMenuOverlay(context);
 		}
 		refreshLabels(getLinkedDocument());
 	}
@@ -150,6 +145,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			case "direction" -> canvas.toggleBidirectional();
 			case "preview" -> canvas.cyclePreviewState();
 			case "save" -> canvas.saveFromExternalUi();
+			case "help" -> canvas.openHelp();
 			case "close" -> close();
 			case "edit-definition" -> canvas.editDefinition(actionElement.getAttribute("data-definition"));
 			default -> { }
@@ -275,7 +271,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		var toggle = page.getElementById("category-picker-toggle");
 		if (toggle != null) {
 			var selected = canvas.getSelectedCategory();
-			toggle.setTextContent(selected == null ? "选择分类 ▾" : selected + " ▾");
+			toggle.setTextContent(selected == null ? EditorLanguage.translate("选择分类 ▾") : selected + " ▾");
 		}
 		var menu = page.getElementById("category-menu");
 		if (menu == null) {
@@ -289,7 +285,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 					.append("</button>");
 		}
 		if (html.isEmpty()) {
-			html.append("<div class=\"category-option\">尚未找到可用分类</div>");
+			html.append("<div class=\"category-option\">").append(escapeHtml(EditorLanguage.translate("尚未找到可用分类"))).append("</div>");
 		}
 		menu.setInnerHTML(html.toString());
 		menu.setInlineStyleProperty("display", categoryMenuOpen ? "block" : "none");
@@ -326,45 +322,25 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		return x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
 	}
 
-	private void renderCategoryMenuOverlay(DrawContext context) {
-		var page = getLinkedDocument();
-		var menu = page == null ? null : page.getElementById("category-menu");
-		if (!categoryMenuOpen || menu == null || !menu.isVisible) {
-			return;
-		}
-		var nodes = page.getPaintList().stream()
-				.filter(node -> RenderNode.isSameOrDescendant(RenderNode.getRenderNodeTarget(node), menu))
-				.toList();
-		if (nodes.isEmpty()) {
-			return;
-		}
-
-		// Draw the existing AUI menu again after native item and shadow buffers so its
-		// CSS styling, hover state, and scrolling stay intact while it sits above items.
-		canvas.flushRenderBuffers(context);
-		var viewport = page.getViewport();
-		var matrices = context.getMatrices();
-		matrices.push();
-		try {
-			matrices.scale(viewport.renderScale(), viewport.renderScale(), 1.0f);
-			Mask.pushScissorScale(viewport.scissorScale(), matrices);
-			try {
-				matrices.translate(0.0, 0.0, CATEGORY_MENU_LAYER_Z);
-				Base.drawScreenDocument(matrices, page, nodes);
-				MinecraftClient.getInstance().getBufferBuilders().getEntityVertexConsumers().draw();
-				context.draw();
-			} finally {
-				Mask.popScissorScale();
-			}
-		} finally {
-			matrices.pop();
-		}
-	}
-
 	private void refreshLabels(Document page) {
 		if (page == null) {
 			return;
 		}
+		setStaticText(page, "add-skill", "新增技能");
+		setStaticText(page, "category-settings", "分类设置");
+		setStaticText(page, "create-category", "新建分类");
+		setStaticText(page, "import-category", "导入分类");
+		setStaticText(page, "save-editor", "保存并重载");
+		setStaticText(page, "help-editor", "?");
+		var helpButton = page.getElementById("help-editor");
+		if (helpButton != null) helpButton.setAttribute("title", EditorLanguage.translate("编辑器操作说明"));
+		setStaticText(page, "close-editor", "关闭");
+		setStaticText(page, "library-title", "技能库");
+		setStaticText(page, "library-help", "拖入画布放置 · …编辑");
+		setStaticText(page, "library-empty", "创建技能后会显示在这里");
+		setStaticText(page, "connection-mode", "连线模式");
+		setStaticText(page, "connection-type", "普通");
+		setStaticText(page, "connection-direction", "双向");
 		setTextWhenChanged(page, "editor-title", canvas.getEditorTitle(), lastTitle);
 		lastTitle = canvas.getEditorTitle();
 		setTextWhenChanged(page, "status", canvas.getStatus(), lastStatus);
@@ -384,7 +360,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		lastConnectionType = canvas.getConnectionTypeLabel();
 		setTextWhenChanged(page, "connection-direction", canvas.getConnectionDirectionLabel(), lastConnectionDirection);
 		lastConnectionDirection = canvas.getConnectionDirectionLabel();
-		var preview = "预览: " + canvas.getPreviewLabel();
+		var preview = EditorLanguage.translate("预览: ") + canvas.getPreviewLabel();
 		setTextWhenChanged(page, "preview-state", preview, lastPreview);
 		lastPreview = preview;
 	}
@@ -398,7 +374,15 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	private void setText(Document page, String id, String text) {
 		var element = page.getElementById(id);
 		if (element != null) {
-			element.setTextContent(text);
+			element.setTextContent(EditorLanguage.translate(text));
+		}
+	}
+
+	private void setStaticText(Document page, String id, String sourceText) {
+		var element = page.getElementById(id);
+		var localized = EditorLanguage.translate(sourceText);
+		if (element != null && !localized.equals(element.getTextContent())) {
+			element.setTextContent(localized);
 		}
 	}
 

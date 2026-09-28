@@ -65,6 +65,9 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 					.append("。第三方类型可直接编辑 JSON 的 type 字段。</p>")
 				.append(textArea("reward-json", "当前奖励 JSON", reward.toString(), "code"))
 					.append("<p class=\"hint\">完整编辑奖励对象，支持 Pufferfish 原生奖励和其他模组提供的奖励类型。保留 type、data、required 及扩展字段。</p>");
+			if (currentType.equals("puffish_skills:command")) {
+				html.append("<p class=\"hint\">给予物品示例：命令设置为 give @s minecraft:diamond。</p>");
+			}
 		}
 		html.append("</section></div>");
 		setContent(page, html.toString());

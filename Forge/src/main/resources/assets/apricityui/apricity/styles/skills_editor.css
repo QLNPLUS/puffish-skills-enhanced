@@ -36,7 +36,7 @@ html, body {
 	top: 0;
 	height: 34px;
 	border-bottom: 2px solid var(--bedrock-green);
-	box-shadow: 0 2px 6px rgba(0, 0, 0, .55);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, .32);
 }
 
 #footer {
@@ -48,7 +48,7 @@ html, body {
 
 #editor-title {
 	position: absolute;
-	left: 460px;
+	left: 478px;
 	right: 156px;
 	top: 12px;
 	height: 12px;
@@ -78,9 +78,9 @@ html, body {
 .toolbar-button:active { background: #252a2d; transform: translateY(1px); }
 
 #add-skill { left: 8px; width: 68px; }
-#category-settings { left: 80px; width: 72px; }
-#create-category { left: 158px; width: 72px; }
-#category-picker { position: absolute; z-index: 30; left: 234px; top: 7px; width: 144px; }
+#category-settings { left: 84px; width: 72px; }
+#create-category { left: 164px; width: 72px; }
+#category-picker { position: absolute; z-index: 30; left: 244px; top: 7px; width: 144px; }
 #category-picker-toggle { position: relative; inset: auto; top: 0; left: 0; width: 100%; height: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .category-menu {
 	display: none;
@@ -94,6 +94,7 @@ html, body {
 	border: 1px solid #626b70;
 	background: #202428;
 	box-shadow: none;
+	z-index: 40;
 }
 .category-option {
 	display: block;
@@ -108,7 +109,7 @@ html, body {
 	white-space: nowrap;
 }
 .category-option:hover { background: #29422a; color: #ffffff; }
-#import-category { left: 382px; width: 68px; }
+#import-category { left: 396px; width: 68px; }
 #connection-mode { left: 8px; width: 58px; }
 #connection-mode:hover { border-color: var(--bedrock-green-bright); }
 #connection-type { left: 70px; width: 46px; }
@@ -119,6 +120,11 @@ html, body {
 	width: 88px;
 	border-color: #64a94b;
 	background: var(--bedrock-green);
+}
+#help-editor {
+	right: 150px;
+	width: 30px;
+	font-weight: 700;
 }
 #save-editor:hover { background: #4b9a32; }
 #close-editor { right: 8px; width: 42px; }
@@ -241,3 +247,5 @@ html, body {
 #editor-canvas { position: absolute; left: 164px; right: 0; top: 34px; bottom: 32px; background: transparent; }
 #status { position: absolute; left: 250px; right: 74px; top: 10px; white-space: nowrap; overflow: hidden; color: var(--bedrock-text); text-align: center; pointer-events: none; }
 #zoom-label { position: absolute; right: 18px; top: 10px; color: #c0c7ca; }
+
+.field-input::placeholder { color: #737e84; opacity: 1; }

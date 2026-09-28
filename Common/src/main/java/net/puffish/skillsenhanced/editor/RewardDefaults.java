@@ -30,7 +30,7 @@ public final class RewardDefaults {
 				data.addProperty("value", 0.01);
 				data.addProperty("operation", "addition");
 			}
-			case "puffish_skills:command" -> data.addProperty("command", "say Skill unlocked");
+			case "puffish_skills:command" -> data.addProperty("command", "give @s minecraft:diamond");
 			case "puffish_skills:points" -> {
 				data.addProperty("category", namespace + ":" + categoryId);
 				data.addProperty("points", 1);

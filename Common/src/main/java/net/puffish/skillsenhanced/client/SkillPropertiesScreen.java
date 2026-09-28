@@ -48,7 +48,7 @@ public final class SkillPropertiesScreen extends Screen {
 
 	private SkillPropertiesScreen(EditorDocument document, String skillId, String definitionId,
 			SkillsEditorScreen parent, Screen returnScreen, boolean nodeMode, Tab initialTab) {
-		super(Text.literal("技能属性"));
+		super(EditorLanguage.text("技能属性"));
 		this.document = document;
 		this.skillId = skillId;
 		this.definitionId = definitionId;
@@ -75,9 +75,9 @@ public final class SkillPropertiesScreen extends Screen {
 		var left = width / 2 - 150;
 		var fieldX = left + 112;
 		if (nodeMode) {
-			addDrawableChild(ButtonWidget.builder(Text.literal(activeTab == Tab.INSTANCE ? "实例设置 ·" : "实例设置"),
+			addDrawableChild(ButtonWidget.builder(EditorLanguage.text(activeTab == Tab.INSTANCE ? "实例设置 ·" : "实例设置"),
 					button -> switchTab(Tab.INSTANCE)).dimensions(left, 48, 120, 20).build());
-			addDrawableChild(ButtonWidget.builder(Text.literal(activeTab == Tab.DEFINITION ? "定义设置 ·" : "定义设置"),
+			addDrawableChild(ButtonWidget.builder(EditorLanguage.text(activeTab == Tab.DEFINITION ? "定义设置 ·" : "定义设置"),
 					button -> switchTab(Tab.DEFINITION)).dimensions(left + 130, 48, 120, 20).build());
 		}
 		if (activeTab == Tab.INSTANCE && nodeMode) {
@@ -91,25 +91,25 @@ public final class SkillPropertiesScreen extends Screen {
 		skillIdField = addDrawableChild(field(fieldX, 76, 164, skillId));
 		xField = addDrawableChild(field(fieldX, 102, 164, Integer.toString(document.getSkillX(skillId))));
 		yField = addDrawableChild(field(fieldX, 128, 164, Integer.toString(document.getSkillY(skillId))));
-		addDrawableChild(ButtonWidget.builder(Text.literal(isRoot ? "根技能: 是" : "根技能: 否"), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(isRoot ? "根技能: 是" : "根技能: 否"), button -> {
 			isRoot = !isRoot;
-			button.setMessage(Text.literal(isRoot ? "根技能: 是" : "根技能: 否"));
+			button.setMessage(EditorLanguage.text(isRoot ? "根技能: 是" : "根技能: 否"));
 		}).dimensions(left, 158, 250, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("复制技能实例"), button -> duplicateSkill())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("复制技能实例"), button -> duplicateSkill())
 				.dimensions(left, 190, 120, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal(deleteArmed ? "再次确认删除" : "删除实例"), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(deleteArmed ? "再次确认删除" : "删除实例"), button -> {
 			if (!deleteArmed) {
 				deleteArmed = true;
-				button.setMessage(Text.literal("再次确认删除"));
+				button.setMessage(EditorLanguage.text("再次确认删除"));
 			} else {
 				document.removeSkill(skillId);
 				parent.setStatus("已删除技能实例 " + skillId);
 				returnToParent();
 			}
 		}).dimensions(left + 130, 190, 120, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("保存实例设置"), button -> save())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存实例设置"), button -> save())
 				.dimensions(left, 222, 120, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("返回技能树"), button -> returnToParent())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("返回技能树"), button -> returnToParent())
 				.dimensions(left + 130, 222, 120, 20).build());
 	}
 
@@ -120,6 +120,7 @@ public final class SkillPropertiesScreen extends Screen {
 		descriptionField = addDrawableChild(field(fieldX, 128, 164,
 				document.getDefinitionStringById(definitionId, "description", "")));
 		iconField = addDrawableChild(field(fieldX, 154, 164, document.getIconValueByDefinitionId(definitionId)));
+		updateIconSuggestion();
 		sizeField = addDrawableChild(field(fieldX, 206, 164,
 				Float.toString(document.getDefinitionFloatById(definitionId, "size", 1f))));
 		costField = addDrawableChild(field(fieldX, 232, 164,
@@ -133,32 +134,33 @@ public final class SkillPropertiesScreen extends Screen {
 		requiredExclusionsField = addDrawableChild(field(fieldX, 336, 164,
 				Integer.toString(document.getDefinitionIntById(definitionId, "required_exclusions", 0))));
 
-		addDrawableChild(ButtonWidget.builder(Text.literal("图标类型: " + iconType), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("图标类型: " + iconType), button -> {
 			iconType = switch (iconType) {
 				case "item" -> "effect";
 				case "effect" -> "texture";
 				default -> "item";
 			};
-			button.setMessage(Text.literal("图标类型: " + iconType));
+			button.setMessage(EditorLanguage.text("图标类型: " + iconType));
+			updateIconSuggestion();
 		}).dimensions(left, 154, 106, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("边框与状态纹理…"), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("边框与状态纹理…"), button -> {
 			if (client != null && applyDefinitionProperties()) {
 				EditorOverlayNavigation.open(client, this, new SkillFrameScreen(document, definitionId, this));
 			}
 		}).dimensions(left, 180, 250, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("奖励编辑… (" + document.getRewardsByDefinitionId(definitionId).size() + ")"), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("奖励编辑… (" + document.getRewardsByDefinitionId(definitionId).size() + ")"), button -> {
 			if (client != null && applyDefinitionProperties()) {
 				EditorOverlayNavigation.open(client, this, new SkillRewardsScreen(document, definitionId, this));
 			}
 		}).dimensions(left, 362, 250, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("保存定义设置"), button -> save())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存定义设置"), button -> save())
 				.dimensions(left, 390, 80, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("返回技能树"), button -> returnToParent())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("返回技能树"), button -> returnToParent())
 				.dimensions(left + 85, 390, 80, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal(deleteDefinitionArmed ? "确认删除" : "删除定义"), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(deleteDefinitionArmed ? "确认删除" : "删除定义"), button -> {
 			if (!deleteDefinitionArmed) {
 				deleteDefinitionArmed = true;
-				button.setMessage(Text.literal("确认删除"));
+				button.setMessage(EditorLanguage.text("确认删除"));
 				parent.setStatus("再次点击将删除定义及其 " + document.getDefinitionUseCount(definitionId) + " 个技能实例");
 			} else {
 				var removedInstances = document.removeDefinition(definitionId);
@@ -168,8 +170,12 @@ public final class SkillPropertiesScreen extends Screen {
 		}).dimensions(left + 170, 390, 80, 20).build());
 	}
 
+	private void updateIconSuggestion() {
+		iconField.setSuggestion(iconType.equals("texture") ? "namespace:textures/gui/skill_icon.png" : "");
+	}
+
 	private TextFieldWidget field(int x, int y, int width, String value) {
-		var field = new TextFieldWidget(textRenderer, x, y, width, 20, Text.literal(""));
+		var field = new TextFieldWidget(textRenderer, x, y, width, 20, EditorLanguage.text(""));
 		field.setMaxLength(2048);
 		field.setText(value);
 		return field;
@@ -296,15 +302,15 @@ public final class SkillPropertiesScreen extends Screen {
 		var left = width / 2 - 162;
 		context.fill(left, 24, left + 324, 454, 0xff202630);
 		context.drawCenteredTextWithShadow(textRenderer,
-				Text.literal(activeTab == Tab.INSTANCE && nodeMode
+				EditorLanguage.text(activeTab == Tab.INSTANCE && nodeMode
 						? "技能实例设置：" + skillId : "技能定义设置：" + definitionId), width / 2, 31, 0xffffffff);
 		if (activeTab == Tab.INSTANCE && nodeMode) {
 			label(context, "实例 ID", 83);
 			label(context, "X 坐标", 109);
 			label(context, "Y 坐标", 135);
 			var reference = textRenderer.trimToWidth("引用定义: " + document.getSkillDefinitionId(skillId), 300);
-			context.drawTextWithShadow(textRenderer, Text.literal(reference), width / 2 - 150, 248, 0xffaeb7c2);
-			context.drawTextWithShadow(textRenderer, Text.literal("坐标为整数；按住 Shift 拖动可取消 16 格吸附"),
+			context.drawTextWithShadow(textRenderer, EditorLanguage.text(reference), width / 2 - 150, 248, 0xffaeb7c2);
+			context.drawTextWithShadow(textRenderer, EditorLanguage.text("坐标为整数；按住 Shift 拖动可取消 16 格吸附"),
 					width / 2 - 150, 258, 0xffaeb7c2);
 		} else {
 			label(context, "定义 ID", 83);
@@ -317,19 +323,19 @@ public final class SkillPropertiesScreen extends Screen {
 			label(context, "需要点数", 291);
 			label(context, "需要已花点数", 317);
 			label(context, "需要排斥数", 343);
-			context.drawTextWithShadow(textRenderer, Text.literal("定义改名会同步更新所有技能实例的 definition 引用"),
+			context.drawTextWithShadow(textRenderer, EditorLanguage.text("定义改名会同步更新所有技能实例的 definition 引用"),
 					width / 2 - 150, 426, 0xffaeb7c2);
 		}
 		if (!error.isBlank()) {
-			context.drawTextWithShadow(textRenderer, Text.literal(error), left + 12, 444, 0xffff7777);
+			context.drawTextWithShadow(textRenderer, EditorLanguage.text(error), left + 12, 444, 0xffff7777);
 		} else if (activeTab == Tab.DEFINITION) {
-			context.drawTextWithShadow(textRenderer, Text.literal("Pufferfish 原生 size 同时缩放边框与图标"), left + 12, 442, 0xffaeb7c2);
+			context.drawTextWithShadow(textRenderer, EditorLanguage.text("Pufferfish 原生 size 同时缩放边框与图标"), left + 12, 442, 0xffaeb7c2);
 		}
 		super.render(context, mouseX, mouseY, delta);
 	}
 
 	private void label(DrawContext context, String label, int y) {
-		context.drawTextWithShadow(textRenderer, Text.literal(label), width / 2 - 150, y, 0xffe2e6ea);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text(label), width / 2 - 150, y, 0xffe2e6ea);
 	}
 
 	@Override

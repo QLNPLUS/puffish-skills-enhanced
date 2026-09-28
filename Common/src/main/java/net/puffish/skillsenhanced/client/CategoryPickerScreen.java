@@ -18,7 +18,7 @@ final class CategoryPickerScreen extends Screen {
 	private int page;
 
 	CategoryPickerScreen(Screen parent, List<String> categories, String selected, Consumer<String> selectionHandler) {
-		super(Text.literal("选择技能分类"));
+		super(EditorLanguage.text("选择技能分类"));
 		this.parent = parent;
 		this.categories = List.copyOf(categories);
 		this.selected = selected;
@@ -39,7 +39,7 @@ final class CategoryPickerScreen extends Screen {
 			var category = categories.get(i);
 			var label = (category.equals(selected) ? "✓  " : "    ") + category;
 			var row = i - start;
-			addDrawableChild(ButtonWidget.builder(Text.literal(label), button -> {
+			addDrawableChild(ButtonWidget.builder(EditorLanguage.text(label), button -> {
 				selectionHandler.accept(category);
 				if (client != null) {
 					client.setScreen(parent);
@@ -47,16 +47,16 @@ final class CategoryPickerScreen extends Screen {
 			}).dimensions(left + 12, top + 30 + row * 24, panelWidth - 24, 22).build());
 		}
 		if (pageCount > 1) {
-			addDrawableChild(ButtonWidget.builder(Text.literal("‹"), button -> {
+			addDrawableChild(ButtonWidget.builder(EditorLanguage.text("‹"), button -> {
 				page = Math.max(0, page - 1);
 				init();
 			}).dimensions(left + 12, top + 30 + PAGE_SIZE * 24, 32, 20).build());
-			addDrawableChild(ButtonWidget.builder(Text.literal("›"), button -> {
+			addDrawableChild(ButtonWidget.builder(EditorLanguage.text("›"), button -> {
 				page = Math.min(pageCount - 1, page + 1);
 				init();
 			}).dimensions(left + 48, top + 30 + PAGE_SIZE * 24, 32, 20).build());
 		}
-		addDrawableChild(ButtonWidget.builder(Text.literal("返回"), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("返回"), button -> {
 			if (client != null) {
 				client.setScreen(parent);
 			}
@@ -75,7 +75,7 @@ final class CategoryPickerScreen extends Screen {
 		context.fill(left, top, left + panelWidth, top + 2, 0xff65b742);
 		context.drawCenteredTextWithShadow(textRenderer, title, width / 2, top + 9, 0xffffffff);
 		if (categories.isEmpty()) {
-			context.drawCenteredTextWithShadow(textRenderer, Text.literal("没有找到可用分类"), width / 2, top + 36, 0xffb4bdc1);
+			context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text("没有找到可用分类"), width / 2, top + 36, 0xffb4bdc1);
 		}
 		super.render(context, mouseX, mouseY, delta);
 	}

@@ -37,11 +37,13 @@ final class AuiCategoryPropertiesScreen extends AuiEditorFormScreen {
 		var content = new StringBuilder();
 		content.append(field("cat-title", "标题", editor.getCategoryString("title", editor.getCategoryId())));
 		content.append(textArea("cat-description", "说明", editor.getCategoryString("description", ""), ""));
-		content.append(field("cat-icon", "分类图标值", editor.getCategoryIconValue()));
+		content.append(field("cat-icon", "分类图标值", editor.getCategoryIconValue(),
+				iconType.equals("texture") ? "namespace:textures/gui/category_icon.png" : ""));
 		content.append("<div class=\"button-row\">")
 				.append(button("cycle-icon", "图标类型: " + iconType, "", "cat-icon-type"))
 				.append("</div><div class=\"section-title\">背景</div>")
-				.append(field("cat-background", "背景纹理", editor.getCategoryBackgroundTexture("minecraft:textures/gui/advancements/backgrounds/stone.png")))
+				.append(field("cat-background", "背景纹理", editor.getCategoryBackgroundTexture("minecraft:textures/gui/advancements/backgrounds/stone.png"),
+						"namespace:textures/gui/category_background.png"))
 				.append(field("cat-bg-width", "自定义宽度", Integer.toString(editor.getCategoryBackgroundWidth())))
 				.append(field("cat-bg-height", "自定义高度", Integer.toString(editor.getCategoryBackgroundHeight())))
 				.append("<div class=\"button-row\">")
@@ -71,6 +73,9 @@ final class AuiCategoryPropertiesScreen extends AuiEditorFormScreen {
 			case "cycle-icon" -> {
 				iconType = switch (iconType) { case "item" -> "effect"; case "effect" -> "texture"; default -> "item"; };
 				setText(page, "cat-icon-type", "图标类型: " + iconType);
+				var iconField = element(page, "cat-icon");
+				if (iconField != null) iconField.setAttribute("placeholder",
+						iconType.equals("texture") ? "namespace:textures/gui/category_icon.png" : "");
 			}
 			case "toggle-background" -> {
 				customBackground = !customBackground;

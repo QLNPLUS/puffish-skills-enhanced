@@ -5,7 +5,7 @@ license="All Rights Reserved"
 [[mods]]
 modId="puffish_skills_enhanced"
 version="${version}"
-displayName="Pufferfish's Skills Enhanced"
+displayName="可视化技能树编辑器"
 authors=""
 description='''Adds an in-game skill tree editor for Pufferfish's Skills.'''
 

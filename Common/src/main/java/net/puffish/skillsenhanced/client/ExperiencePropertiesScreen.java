@@ -22,7 +22,7 @@ public final class ExperiencePropertiesScreen extends Screen {
 	private String error = "";
 
 	public ExperiencePropertiesScreen(EditorDocument document, Screen returnScreen) {
-		super(Text.literal("经验设置"));
+		super(EditorLanguage.text("经验设置"));
 		this.document = document;
 		this.returnScreen = returnScreen;
 		var config = document.getExperienceConfig();
@@ -46,22 +46,22 @@ public final class ExperiencePropertiesScreen extends Screen {
 		curveField.setMaxLength(8192);
 		sourcesField = addDrawableChild(field(left + 12, 187, 450, sources.toString()));
 		sourcesField.setMaxLength(32767);
-		addDrawableChild(ButtonWidget.builder(Text.literal("死亡时重置经验: " + yesNo(resetOnDeath)), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("死亡时重置经验: " + yesNo(resetOnDeath)), button -> {
 			resetOnDeath = !resetOnDeath;
-			button.setMessage(Text.literal("死亡时重置经验: " + yesNo(resetOnDeath)));
+			button.setMessage(EditorLanguage.text("死亡时重置经验: " + yesNo(resetOnDeath)));
 		}).dimensions(left + 244, 66, 180, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("每级经验类型: " + curveType), button -> {
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("每级经验类型: " + curveType), button -> {
 			curveType = curveType.equals("expression") ? "values" : "expression";
-			button.setMessage(Text.literal("每级经验类型: " + curveType));
+			button.setMessage(EditorLanguage.text("每级经验类型: " + curveType));
 		}).dimensions(left + 12, 92, 194, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("保存经验设置"), button -> save())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存经验设置"), button -> save())
 				.dimensions(left + 226, height - 36, 122, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("返回"), button -> returnToParent())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("返回"), button -> returnToParent())
 				.dimensions(left + 356, height - 36, 106, 20).build());
 	}
 
 	private TextFieldWidget field(int x, int y, int width, String value) {
-		var field = new TextFieldWidget(textRenderer, x, y, width, 20, Text.literal(""));
+		var field = new TextFieldWidget(textRenderer, x, y, width, 20, EditorLanguage.text(""));
 		field.setMaxLength(8192);
 		field.setText(value);
 		return field;
@@ -139,25 +139,25 @@ public final class ExperiencePropertiesScreen extends Screen {
 		EditorOverlayNavigation.renderBehind(returnScreen, context, mouseX, mouseY, delta, width, height);
 		var left = width / 2 - 242;
 		context.fill(left, 30, left + 484, height - 18, 0xff202630);
-		context.drawCenteredTextWithShadow(textRenderer, Text.literal("experience.json · "
+		context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text("experience.json · "
 				+ document.getNamespace() + ":" + document.getCategoryId()), width / 2, 38, 0xffffffff);
 		label(context, "最高等级（留空不限）", left + 12, 70);
 		label(context, "每级经验表达式或数值列表", left + 12, 116);
 		label(context, "经验来源 JSON 数组（单行）", left + 12, 176);
-		context.drawTextWithShadow(textRenderer, Text.literal("表达式可用 level；sources 可配置 type、data、team_sharing，支持其他模组提供的来源。"),
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text("表达式可用 level；sources 可配置 type、data、team_sharing，支持其他模组提供的来源。"),
 				left + 12, 216, 0xffaeb7c2);
 		if (document.hasExchangeConfig()) {
-			context.drawTextWithShadow(textRenderer, Text.literal("注意：此分类还包含 exchange.json，经验和兑换不能同时启用。"),
+			context.drawTextWithShadow(textRenderer, EditorLanguage.text("注意：此分类还包含 exchange.json，经验和兑换不能同时启用。"),
 					left + 12, 236, 0xffffb0a6);
 		}
 		if (!error.isBlank()) {
-			context.drawTextWithShadow(textRenderer, Text.literal(error), left + 12, height - 57, 0xffffb0a6);
+			context.drawTextWithShadow(textRenderer, EditorLanguage.text(error), left + 12, height - 57, 0xffffb0a6);
 		}
 		super.render(context, mouseX, mouseY, delta);
 	}
 
 	private void label(DrawContext context, String text, int x, int y) {
-		context.drawTextWithShadow(textRenderer, Text.literal(text), x, y, 0xffe2e6ea);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text(text), x, y, 0xffe2e6ea);
 	}
 
 	private static JsonObject objectAt(JsonObject object, String key) {

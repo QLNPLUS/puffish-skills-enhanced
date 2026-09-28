@@ -16,7 +16,7 @@ final class CategoryCreateScreen extends Screen {
 	private TextFieldWidget categoryField;
 
 	CategoryCreateScreen(EditorDocument currentDocument, Screen parent, CategoryActions categoryActions) {
-		super(Text.literal("新建技能分类"));
+		super(EditorLanguage.text("新建技能分类"));
 		this.currentDocument = currentDocument;
 		this.parent = parent;
 		this.categoryActions = categoryActions;
@@ -29,17 +29,17 @@ final class CategoryCreateScreen extends Screen {
 		var left = (width - panelWidth) / 2;
 		var top = (height - 152) / 2;
 		namespaceField = addDrawableChild(new TextFieldWidget(textRenderer, left + 154, top + 48, panelWidth - 172, 20,
-				Text.literal("命名空间")));
+				EditorLanguage.text("命名空间")));
 		namespaceField.setMaxLength(64);
 		namespaceField.setText(currentDocument.getNamespace());
 		categoryField = addDrawableChild(new TextFieldWidget(textRenderer, left + 154, top + 78, panelWidth - 172, 20,
-				Text.literal("分类 ID")));
+				EditorLanguage.text("分类 ID")));
 		categoryField.setMaxLength(128);
-		categoryField.setSuggestion("例如 combat/weapon");
+		categoryField.setSuggestion(EditorLanguage.translate("例如 combat/weapon"));
 		setInitialFocus(categoryField);
-		addDrawableChild(ButtonWidget.builder(Text.literal("创建并打开"), button -> create())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("创建并打开"), button -> create())
 				.dimensions(left + 40, top + 116, (panelWidth - 92) / 2, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("取消"), button -> returnToParent())
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("取消"), button -> returnToParent())
 				.dimensions(left + 52 + (panelWidth - 92) / 2, top + 116, (panelWidth - 92) / 2, 20).build());
 	}
 
@@ -68,8 +68,8 @@ final class CategoryCreateScreen extends Screen {
 		context.fill(left, top, left + panelWidth, top + 152, 0xff20262d);
 		context.fill(left, top, left + panelWidth, top + 2, 0xff65b742);
 		context.drawCenteredTextWithShadow(textRenderer, title, width / 2, top + 12, 0xffffffff);
-		context.drawTextWithShadow(textRenderer, Text.literal("命名空间"), left + 12, top + 54, 0xffd4dadd);
-		context.drawTextWithShadow(textRenderer, Text.literal("分类 ID"), left + 12, top + 84, 0xffd4dadd);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text("命名空间"), left + 12, top + 54, 0xffd4dadd);
+		context.drawTextWithShadow(textRenderer, EditorLanguage.text("分类 ID"), left + 12, top + 84, 0xffd4dadd);
 		super.render(context, mouseX, mouseY, delta);
 	}
 
