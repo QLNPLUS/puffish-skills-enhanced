@@ -130,7 +130,7 @@ public final class SkillFrameScreen extends Screen {
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		renderBackground(context);
+		EditorOverlayNavigation.renderBehind(parent, context, mouseX, mouseY, delta, width, height);
 		context.fill(width / 2 - 148, 30, width / 2 + 148, 324, 0xff202630);
 		context.drawCenteredTextWithShadow(textRenderer, Text.literal("边框与状态纹理：" + skillId), width / 2, 38, 0xffffffff);
 		label(context, "可用状态纹理", 135);

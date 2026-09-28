@@ -143,12 +143,12 @@ public final class SkillPropertiesScreen extends Screen {
 		}).dimensions(left, 154, 106, 20).build());
 		addDrawableChild(ButtonWidget.builder(Text.literal("边框与状态纹理…"), button -> {
 			if (client != null && applyDefinitionProperties()) {
-				client.setScreen(new SkillFrameScreen(document, definitionId, this));
+				EditorOverlayNavigation.open(client, this, new SkillFrameScreen(document, definitionId, this));
 			}
 		}).dimensions(left, 180, 250, 20).build());
 		addDrawableChild(ButtonWidget.builder(Text.literal("奖励编辑… (" + document.getRewardsByDefinitionId(definitionId).size() + ")"), button -> {
 			if (client != null && applyDefinitionProperties()) {
-				client.setScreen(new SkillRewardsScreen(document, definitionId, this));
+				EditorOverlayNavigation.open(client, this, new SkillRewardsScreen(document, definitionId, this));
 			}
 		}).dimensions(left, 362, 250, 20).build());
 		addDrawableChild(ButtonWidget.builder(Text.literal("保存定义设置"), button -> save())
@@ -292,7 +292,7 @@ public final class SkillPropertiesScreen extends Screen {
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		renderBackground(context);
+		EditorOverlayNavigation.renderBehind(returnScreen, context, mouseX, mouseY, delta, width, height);
 		var left = width / 2 - 162;
 		context.fill(left, 24, left + 324, 454, 0xff202630);
 		context.drawCenteredTextWithShadow(textRenderer,

@@ -4,18 +4,21 @@ import com.sighs.apricityui.event.Event;
 import com.sighs.apricityui.event.MouseEvent;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
+import com.sighs.apricityui.render.Base;
+import com.sighs.apricityui.render.Mask;
+import com.sighs.apricityui.render.RenderNode;
 import com.sighs.apricityui.screen.ApricityScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.puffish.skillsenhanced.editor.EditorDocument;
-import net.puffish.skillsenhanced.client.CategoryActions;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.function.Consumer;
 
 /** AUI chrome around the existing Minecraft-native skill graph renderer and editor actions. */
 public final class AuiSkillsEditorScreen extends ApricityScreen {
+	private static final float CATEGORY_MENU_LAYER_Z = 600.0f;
 	private final EditorDocument document;
 	private final Consumer<EditorDocument> saveHandler;
 	private final CategoryActions categoryActions;
@@ -66,6 +69,14 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	}
 
 	@Override
+	public void removed() {
+		if (EditorOverlayNavigation.isOpeningOverlayFrom(this)) {
+			return;
+		}
+		super.removed();
+	}
+
+	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
 		context.fill(0, 0, width, height, 0xff202428);
 		context.draw();
@@ -73,7 +84,10 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		canvas.flushRenderBuffers(context);
 		super.render(context, mouseX, mouseY, delta);
 		canvas.renderExternalPaletteIcons(context, mouseX, mouseY);
-		canvas.renderExternalOverlays(context, mouseX, mouseY);
+		if (!EditorOverlayNavigation.isRenderingBehind()) {
+			canvas.renderExternalOverlays(context, mouseX, mouseY);
+			renderCategoryMenuOverlay(context);
+		}
 		refreshLabels(getLinkedDocument());
 	}
 
@@ -147,7 +161,14 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		if (!(event instanceof MouseEvent mouse)) {
 			return;
 		}
+		var x = mouse.clientX;
+		var y = mouse.clientY;
 		var actionElement = closestAttribute(event.target, "data-action");
+		var action = actionElement == null ? "" : actionElement.getAttribute("data-action");
+		var overCategoryMenu = insideCategoryMenu(x, y);
+		if (categoryMenuOpen && !overCategoryMenu && !"toggle-category-menu".equals(action)) {
+			setCategoryMenuOpen(false, getLinkedDocument());
+		}
 		if (actionElement != null) {
 			if (mouse.button == GLFW.GLFW_MOUSE_BUTTON_1) {
 				event.preventDefault();
@@ -155,8 +176,10 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			}
 			return;
 		}
-		var x = mouse.clientX;
-		var y = mouse.clientY;
+		if (overCategoryMenu) {
+			event.preventDefault();
+			return;
+		}
 		// The footer status text spans the available area in some AUI builds and can
 		// become the hit target over the preview button. Route that button by its box
 		// as a fallback so clicks on the label are never swallowed by the status layer.
@@ -190,7 +213,13 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	}
 
 	private void onWheel(Event event) {
-		if (!(event instanceof MouseEvent mouse) || !insideEditorInput(mouse.clientX, mouse.clientY)) {
+		if (!(event instanceof MouseEvent mouse)) {
+			return;
+		}
+		if (insideCategoryMenu(mouse.clientX, mouse.clientY)) {
+			return;
+		}
+		if (!insideEditorInput(mouse.clientX, mouse.clientY)) {
 			return;
 		}
 		canvas.mouseScrolled(mouse.clientX, mouse.clientY, -Math.signum(mouse.deltaY));
@@ -270,12 +299,66 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		if (page == null) {
 			return;
 		}
-		var menu = page.getElementById("category-menu");
-		if (menu == null) {
+		setCategoryMenuOpen(!categoryMenuOpen, page);
+	}
+
+	private void setCategoryMenuOpen(boolean open, Document page) {
+		categoryMenuOpen = open;
+		if (page == null) {
 			return;
 		}
-		categoryMenuOpen = !categoryMenuOpen;
-		menu.setInlineStyleProperty("display", categoryMenuOpen ? "block" : "none");
+		var menu = page.getElementById("category-menu");
+		if (menu != null) {
+			menu.setInlineStyleProperty("display", open ? "block" : "none");
+		}
+	}
+
+	private boolean insideCategoryMenu(double x, double y) {
+		if (!categoryMenuOpen) {
+			return false;
+		}
+		var page = getLinkedDocument();
+		var menu = page == null ? null : page.getElementById("category-menu");
+		if (menu == null || !menu.isVisible) {
+			return false;
+		}
+		var bounds = menu.getBoundingClientRect();
+		return x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
+	}
+
+	private void renderCategoryMenuOverlay(DrawContext context) {
+		var page = getLinkedDocument();
+		var menu = page == null ? null : page.getElementById("category-menu");
+		if (!categoryMenuOpen || menu == null || !menu.isVisible) {
+			return;
+		}
+		var nodes = page.getPaintList().stream()
+				.filter(node -> RenderNode.isSameOrDescendant(RenderNode.getRenderNodeTarget(node), menu))
+				.toList();
+		if (nodes.isEmpty()) {
+			return;
+		}
+
+		// Draw the existing AUI menu again after native item and shadow buffers so its
+		// CSS styling, hover state, and scrolling stay intact while it sits above items.
+		canvas.flushRenderBuffers(context);
+		var viewport = page.getViewport();
+		var matrices = context.getMatrices();
+		matrices.push();
+		try {
+			matrices.scale(viewport.renderScale(), viewport.renderScale(), 1.0f);
+			Mask.pushScissorScale(viewport.scissorScale(), matrices);
+			try {
+				matrices.translate(0.0, 0.0, CATEGORY_MENU_LAYER_Z);
+				Base.drawScreenDocument(matrices, page, nodes);
+				MinecraftClient.getInstance().getBufferBuilders().getEntityVertexConsumers().draw();
+				context.draw();
+			} finally {
+				Mask.popScissorScale();
+			}
+		} finally {
+			matrices.pop();
+		}
 	}
 
 	private void refreshLabels(Document page) {

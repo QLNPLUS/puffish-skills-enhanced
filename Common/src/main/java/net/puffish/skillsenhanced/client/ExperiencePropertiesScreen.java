@@ -136,7 +136,7 @@ public final class ExperiencePropertiesScreen extends Screen {
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		renderBackground(context);
+		EditorOverlayNavigation.renderBehind(returnScreen, context, mouseX, mouseY, delta, width, height);
 		var left = width / 2 - 242;
 		context.fill(left, 30, left + 484, height - 18, 0xff202630);
 		context.drawCenteredTextWithShadow(textRenderer, Text.literal("experience.json · "

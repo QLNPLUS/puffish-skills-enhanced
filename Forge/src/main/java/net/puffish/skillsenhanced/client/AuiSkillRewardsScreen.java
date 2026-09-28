@@ -9,6 +9,13 @@ import net.puffish.skillsenhanced.editor.EditorDocument;
 
 /** List and JSON detail editor for built-in or extension-provided skill rewards. */
 final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
+	private static final String[][] QUICK_TYPES = {
+			{"puffish_skills:attribute", "属性"},
+			{"puffish_skills:command", "命令"},
+			{"puffish_skills:points", "点数"},
+			{"puffish_skills:scoreboard", "记分板"},
+			{"puffish_skills:tag", "标签"}
+	};
 	private final EditorDocument editor;
 	private final String definitionId;
 	private final Screen returnScreen;
@@ -18,6 +25,7 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 		this.editor = editor;
 		this.definitionId = definitionId;
 		this.returnScreen = returnScreen;
+		setOverlayParent(returnScreen);
 	}
 
 	@Override protected String title() { return "奖励编辑 · " + definitionId; }
@@ -45,7 +53,16 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 		if (rewards.isEmpty()) {
 			html.append("<p class=\"hint\">尚无奖励。点击左侧“添加”创建奖励。</p>");
 		} else {
-			html.append(textArea("reward-json", "当前奖励 JSON", rewards.get(selectedIndex).toString(), "code"))
+			var reward = rewards.get(selectedIndex);
+			var currentType = stringAt(reward, "type", "");
+			html.append("<div class=\"section-title\">快速选择原生类型</div><div class=\"button-row reward-type-row\">");
+			for (var quickType : QUICK_TYPES) {
+				html.append(rewardTypeButton(quickType[0], quickType[1], currentType.equals(quickType[0])));
+			}
+			html.append("</div><p class=\"hint reward-type-hint\">当前类型：")
+					.append(escapeHtml(currentType.isBlank() ? "未设置" : currentType))
+					.append("。第三方类型可直接编辑 JSON 的 type 字段。</p>")
+				.append(textArea("reward-json", "当前奖励 JSON", reward.toString(), "code"))
 					.append("<p class=\"hint\">完整编辑奖励对象，支持 Pufferfish 原生奖励和其他模组提供的奖励类型。保留 type、data、required 及扩展字段。</p>");
 		}
 		html.append("</section></div>");
@@ -54,6 +71,12 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 
 	private String rewardButton(String action, String label, String style) {
 		return "<button type=\"button\" data-action=\"" + action + "\" class=\"" + style + "\">" + escapeHtml(label) + "</button>";
+	}
+
+	private String rewardTypeButton(String type, String label, boolean selected) {
+		return "<button type=\"button\" data-action=\"set-reward-type\" data-type=\"" + escapeHtml(type)
+				+ "\" class=\"reward-type" + (selected ? " selected" : "") + "\" title=\"" + escapeHtml(type)
+				+ "\">" + escapeHtml(label) + "</button>";
 	}
 
 	@Override
@@ -69,6 +92,7 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 			case "remove-reward" -> removeReward(page);
 			case "move-up" -> moveReward(-1, page);
 			case "move-down" -> moveReward(1, page);
+			case "set-reward-type" -> setRewardType(target.getAttribute("data-type"), page);
 			case "save" -> {
 				if (saveCurrent(page)) back();
 			}
@@ -104,6 +128,20 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 		populatePage(page);
 	}
 
+	private void setRewardType(String type, Document page) {
+		if (type == null || type.isBlank() || !saveCurrent(page)) {
+			return;
+		}
+		var rewards = editor.getRewardsByDefinitionId(definitionId);
+		if (selectedIndex < 0 || selectedIndex >= rewards.size()) {
+			return;
+		}
+		var reward = rewards.get(selectedIndex);
+		reward.addProperty("type", type);
+		editor.setRewardByDefinitionId(definitionId, selectedIndex, reward);
+		populatePage(page);
+	}
+
 	private void removeReward(Document page) {
 		var rewards = editor.getRewardsByDefinitionId(definitionId);
 		if (rewards.isEmpty() || !saveCurrent(page)) return;
@@ -124,5 +162,5 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 	private static String stringAt(JsonObject object, String key, String fallback) {
 		return object.has(key) && object.get(key).isJsonPrimitive() ? object.get(key).getAsString() : fallback;
 	}
-	@Override protected void back() { showScreen(returnScreen); }
+	@Override protected void back() { returnTo(returnScreen); }
 }

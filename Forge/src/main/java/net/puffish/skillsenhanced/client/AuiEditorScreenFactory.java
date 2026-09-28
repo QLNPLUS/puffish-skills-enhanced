@@ -11,6 +11,11 @@ public final class AuiEditorScreenFactory {
 		return new AuiCategoryPropertiesScreen(document, canvas, returnScreen);
 	}
 
+	public static Screen categoryCreate(EditorDocument document, SkillsEditorScreen canvas, Screen returnScreen,
+			CategoryActions categoryActions) {
+		return new AuiCategoryCreateScreen(document, canvas, returnScreen, categoryActions);
+	}
+
 	public static Screen definition(EditorDocument document, String definitionId, SkillsEditorScreen canvas, Screen returnScreen) {
 		return new AuiSkillPropertiesScreen(document, definitionId, canvas, returnScreen, false);
 	}

@@ -147,6 +147,10 @@ button[disabled] { color: #7f888c; border-color: #454c50; background: #292e31; }
 	text-overflow: ellipsis;
 }
 .reward-entry.selected { border-color: var(--bedrock-green-bright); background: #2b452b; }
+.reward-type-row { margin: 2px 0; }
+.reward-type { min-width: 42px; }
+.reward-type.selected { border-color: var(--bedrock-green-bright); background: #2b452b; }
+.reward-type-hint { margin: 2px 0 4px; }
 .reward-detail .field-row { align-items: flex-start; flex-direction: column; }
 .reward-detail .field-label { flex-basis: auto; }
 .reward-detail .field-area.code { width: 100%; min-height: 230px; }

@@ -61,7 +61,7 @@ final class CategoryCreateScreen extends Screen {
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		renderBackground(context);
+		EditorOverlayNavigation.renderBehind(parent, context, mouseX, mouseY, delta, width, height);
 		var panelWidth = Math.min(420, width - 24);
 		var left = (width - panelWidth) / 2;
 		var top = (height - 152) / 2;

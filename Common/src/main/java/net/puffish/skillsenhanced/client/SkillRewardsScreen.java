@@ -322,7 +322,7 @@ public final class SkillRewardsScreen extends Screen {
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		renderBackground(context);
+		EditorOverlayNavigation.renderBehind(parent, context, mouseX, mouseY, delta, width, height);
 		context.fill(8, 34, width - 8, height - 8, 0xff202630);
 		context.fill(166, 42, 167, height - 18, 0xff4b5664);
 		context.drawCenteredTextWithShadow(textRenderer, Text.literal("技能奖励：" + skillId), width / 2, 14, 0xffffffff);

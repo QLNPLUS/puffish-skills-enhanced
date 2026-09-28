@@ -20,6 +20,7 @@ final class AuiCategoryPropertiesScreen extends AuiEditorFormScreen {
 		this.editor = editor;
 		this.canvas = canvas;
 		this.returnScreen = returnScreen;
+		setOverlayParent(returnScreen);
 		iconType = editor.getCategoryIconType();
 		backgroundPosition = editor.getCategoryBackgroundPosition();
 		customBackground = editor.isCustomBackground();
@@ -148,5 +149,5 @@ final class AuiCategoryPropertiesScreen extends AuiEditorFormScreen {
 		}
 	}
 
-	@Override protected void back() { showScreen(returnScreen); }
+	@Override protected void back() { returnTo(returnScreen); }
 }

@@ -24,6 +24,7 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 		this.skillId = skillId;
 		this.canvas = canvas;
 		this.returnScreen = returnScreen;
+		setOverlayParent(returnScreen);
 		this.nodeMode = nodeMode;
 		this.definitionId = nodeMode ? editor.getSkillDefinitionId(skillId) : skillId;
 		this.instanceTab = nodeMode;
@@ -216,5 +217,5 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 	}
 
 	private static String yesNo(boolean value) { return value ? "是" : "否"; }
-	@Override protected void back() { showScreen(returnScreen); }
+	@Override protected void back() { returnTo(returnScreen); }
 }

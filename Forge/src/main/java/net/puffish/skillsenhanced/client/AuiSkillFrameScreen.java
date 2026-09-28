@@ -19,6 +19,7 @@ final class AuiSkillFrameScreen extends AuiEditorFormScreen {
 		this.editor = editor;
 		this.definitionId = definitionId;
 		this.returnScreen = returnScreen;
+		setOverlayParent(returnScreen);
 		var frame = editor.getFrameByDefinitionId(definitionId);
 		customFrame = "texture".equals(stringAt(frame, "type", "advancement"));
 		var data = data(frame);
@@ -108,5 +109,5 @@ final class AuiSkillFrameScreen extends AuiEditorFormScreen {
 	private static String stringAt(JsonObject object, String key, String fallback) {
 		return object.has(key) && object.get(key).isJsonPrimitive() ? object.get(key).getAsString() : fallback;
 	}
-	@Override protected void back() { showScreen(returnScreen); }
+	@Override protected void back() { returnTo(returnScreen); }
 }

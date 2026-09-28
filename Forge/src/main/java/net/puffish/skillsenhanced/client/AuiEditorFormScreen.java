@@ -5,12 +5,14 @@ import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
 import com.sighs.apricityui.screen.ApricityScreen;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import org.lwjgl.glfw.GLFW;
 
 /** Shared AUI shell and form helpers for the editor's secondary windows. */
 abstract class AuiEditorFormScreen extends ApricityScreen {
 	private Document boundDocument;
+	private Screen overlayParent;
 
 	protected AuiEditorFormScreen() {
 		super("screens/editor_form.html");
@@ -29,6 +31,22 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	}
 
 	@Override
+	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+		if (overlayParent != null) {
+			EditorOverlayNavigation.renderBehind(overlayParent, context, mouseX, mouseY, delta, width, height);
+		}
+		super.render(context, mouseX, mouseY, delta);
+	}
+
+	@Override
+	public void removed() {
+		if (EditorOverlayNavigation.isOpeningOverlayFrom(this)) {
+			return;
+		}
+		super.removed();
+	}
+
+	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
 		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
 			back();
@@ -42,6 +60,11 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	protected abstract void buildForm(Document page);
 	protected abstract void handleAction(String action, Element target, Document page);
 	protected abstract void back();
+	protected String primaryActionLabel() { return "保存"; }
+
+	protected final void setOverlayParent(Screen overlayParent) {
+		this.overlayParent = overlayParent;
+	}
 
 	protected final void populatePage(Document page) {
 		if (page == null) {
@@ -50,6 +73,10 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 		var titleElement = page.getElementById("form-title");
 		if (titleElement != null) {
 			titleElement.setTextContent(title());
+		}
+		var primaryAction = page.getElementById("form-primary-action");
+		if (primaryAction != null) {
+			primaryAction.setTextContent(primaryActionLabel());
 		}
 		var window = page.getElementById("form-window");
 		if (window != null) {
@@ -97,6 +124,13 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	}
 
 	protected final void showScreen(Screen screen) {
+		if (screen instanceof AuiEditorFormScreen formScreen) {
+			formScreen.setOverlayParent(this);
+		}
+		EditorOverlayNavigation.open(MinecraftClient.getInstance(), this, screen);
+	}
+
+	protected final void returnTo(Screen screen) {
 		MinecraftClient.getInstance().setScreen(screen);
 	}
 

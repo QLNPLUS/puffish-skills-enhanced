@@ -105,7 +105,7 @@ public final class CategoryPropertiesScreen extends Screen {
 			return;
 		}
 		if (applyCategoryProperties() && client != null) {
-			client.setScreen(new ExperiencePropertiesScreen(document, this));
+			EditorOverlayNavigation.open(client, this, new ExperiencePropertiesScreen(document, this));
 		}
 	}
 
@@ -201,7 +201,7 @@ public final class CategoryPropertiesScreen extends Screen {
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		renderBackground(context);
+		EditorOverlayNavigation.renderBehind(returnScreen, context, mouseX, mouseY, delta, width, height);
 		context.fill(width / 2 - 142, 30, width / 2 + 142, 432, 0xff202630);
 		context.drawCenteredTextWithShadow(textRenderer, Text.literal("分类设置："
 				+ document.getNamespace() + ":" + document.getCategoryId()), width / 2, 36, 0xffffffff);

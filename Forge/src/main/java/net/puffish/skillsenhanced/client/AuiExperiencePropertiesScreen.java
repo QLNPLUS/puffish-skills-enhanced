@@ -19,6 +19,7 @@ final class AuiExperiencePropertiesScreen extends AuiEditorFormScreen {
 	AuiExperiencePropertiesScreen(EditorDocument editor, AuiEditorFormScreen returnScreen) {
 		this.editor = editor;
 		this.returnScreen = returnScreen;
+		setOverlayParent(returnScreen);
 		var config = editor.getExperienceConfig();
 		resetOnDeath = booleanAt(config, "reset_on_death", false);
 		curveType = config.has("experience_per_level") && config.get("experience_per_level").isJsonArray()
@@ -176,5 +177,5 @@ final class AuiExperiencePropertiesScreen extends AuiEditorFormScreen {
 		return values.toString();
 	}
 	private static String yesNo(boolean value) { return value ? "是" : "否"; }
-	@Override protected void back() { showScreen(returnScreen); }
+	@Override protected void back() { returnTo(returnScreen); }
 }

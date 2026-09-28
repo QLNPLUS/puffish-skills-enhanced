@@ -16,7 +16,11 @@ import org.lwjgl.glfw.GLFW;
 import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
 import java.lang.reflect.InvocationTargetException;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /** In-game node canvas for editing a Pufferfish's Skills category. */
 public final class SkillsEditorScreen extends Screen {
@@ -38,9 +42,18 @@ public final class SkillsEditorScreen extends Screen {
 	private double panY;
 	private double scale = 1.0;
 	private String draggingSkill;
+	private boolean draggingSelectedGroup;
+	private final Map<String, int[]> groupDragStartPositions = new LinkedHashMap<>();
 	private double dragOffsetX;
 	private double dragOffsetY;
 	private boolean draggingCanvas;
+	private boolean selectingSkills;
+	private boolean selectionDragMoved;
+	private double selectionStartX;
+	private double selectionStartY;
+	private double selectionCurrentX;
+	private double selectionCurrentY;
+	private final Set<String> selectedSkills = new LinkedHashSet<>();
 	private double lastMouseX;
 	private double lastMouseY;
 	private boolean connectionMode;
@@ -228,7 +241,10 @@ public final class SkillsEditorScreen extends Screen {
 			status = "分类管理需要连接到服务端";
 			return;
 		}
-		openScreen(new CategoryCreateScreen(document, returnScreen, categoryActions));
+		var screen = createExternalForm("categoryCreate",
+				new Class<?>[]{EditorDocument.class, SkillsEditorScreen.class, Screen.class, CategoryActions.class},
+				document, this, returnScreen, categoryActions);
+		openScreen(screen == null ? new CategoryCreateScreen(document, returnScreen, categoryActions) : screen);
 	}
 
 	public void openCategoryPicker() {
@@ -358,7 +374,7 @@ public final class SkillsEditorScreen extends Screen {
 
 	private void openScreen(Screen screen) {
 		if (client != null) {
-			client.setScreen(screen);
+			EditorOverlayNavigation.open(client, returnScreen, screen);
 		}
 	}
 
@@ -397,7 +413,9 @@ public final class SkillsEditorScreen extends Screen {
 		context.drawCenteredTextWithShadow(textRenderer, Text.literal(status), footerStatusCenter, height - 21, 0xffeeeeee);
 		context.drawTextWithShadow(textRenderer, Text.literal(getZoomLabel()), width - 52, height - 21, 0xffbbbbbb);
 		super.render(context, mouseX, mouseY, delta);
-		renderExternalOverlays(context, mouseX, mouseY);
+		if (!EditorOverlayNavigation.isRenderingBehind()) {
+			renderExternalOverlays(context, mouseX, mouseY);
+		}
 	}
 
 	public void renderCanvas(DrawContext context, int mouseX, int mouseY) {
@@ -411,6 +429,9 @@ public final class SkillsEditorScreen extends Screen {
 		drawConnections(context);
 		drawSkills(context, mouseX, mouseY);
 		matrices.pop();
+		if (selectingSkills) {
+			drawSelectionBox(context);
+		}
 		context.disableScissor();
 	}
 
@@ -702,7 +723,7 @@ public final class SkillsEditorScreen extends Screen {
 			}
 			drawFrame(context, skillId, pointX, pointY, size);
 			drawIcon(context, skillId, pointX, pointY, size);
-			if (isDefinitionHighlighted(document.getSkillDefinitionId(skillId))) {
+			if (selectedSkills.contains(skillId) || isDefinitionHighlighted(document.getSkillDefinitionId(skillId))) {
 				drawHighlightFrame(context, pointX, pointY, frameSize);
 			}
 			if (hovered) {
@@ -737,6 +758,46 @@ public final class SkillsEditorScreen extends Screen {
 		drawLine(context, x - inner, y + inner, x + inner, y + inner, 2, 0xffa5f36b);
 		drawLine(context, x - inner, y - inner, x - inner, y + inner, 2, 0xffa5f36b);
 		drawLine(context, x + inner, y - inner, x + inner, y + inner, 2, 0xffa5f36b);
+	}
+
+	private void drawSelectionBox(DrawContext context) {
+		var left = (int) Math.floor(Math.min(selectionStartX, selectionCurrentX));
+		var top = (int) Math.floor(Math.min(selectionStartY, selectionCurrentY));
+		var right = Math.max(left + 1, (int) Math.ceil(Math.max(selectionStartX, selectionCurrentX)));
+		var bottom = Math.max(top + 1, (int) Math.ceil(Math.max(selectionStartY, selectionCurrentY)));
+		context.fill(left, top, right, bottom, 0x334b9a32);
+		context.fill(left, top, right, top + 1, 0xff65b742);
+		context.fill(left, bottom - 1, right, bottom, 0xff65b742);
+		context.fill(left, top, left + 1, bottom, 0xff65b742);
+		context.fill(right - 1, top, right, bottom, 0xff65b742);
+	}
+
+	private void updateSelectionBox(double mouseX, double mouseY) {
+		selectionCurrentX = clamp(mouseX, SIDEBAR_WIDTH, width);
+		selectionCurrentY = clamp(mouseY, CANVAS_TOP, height - CANVAS_BOTTOM);
+		if (Math.hypot(selectionCurrentX - selectionStartX, selectionCurrentY - selectionStartY) >= 4.0) {
+			selectionDragMoved = true;
+		}
+		if (!selectionDragMoved) {
+			return;
+		}
+
+		var left = Math.min(selectionStartX, selectionCurrentX);
+		var right = Math.max(selectionStartX, selectionCurrentX);
+		var top = Math.min(selectionStartY, selectionCurrentY);
+		var bottom = Math.max(selectionStartY, selectionCurrentY);
+		selectedSkills.clear();
+		for (var skillId : document.getSkillIds()) {
+			var point = toScreen(document.getSkillX(skillId), document.getSkillY(skillId));
+			if (point[0] >= left && point[0] <= right && point[1] >= top && point[1] <= bottom) {
+				selectedSkills.add(skillId);
+			}
+		}
+		status = "框选中 " + selectedSkills.size() + " 个技能实例；拖动其中任意节点可整体移动";
+	}
+
+	private static double clamp(double value, double min, double max) {
+		return Math.max(min, Math.min(max, value));
 	}
 
 	private void drawFrame(DrawContext context, String skillId, int x, int y, float skillSize) {
@@ -916,13 +977,39 @@ public final class SkillsEditorScreen extends Screen {
 				}
 				return true;
 			}
+			if (skillId == null && Screen.hasShiftDown()) {
+				selectedSkills.clear();
+				groupDragStartPositions.clear();
+				draggingSkill = null;
+				draggingSelectedGroup = false;
+				draggingCanvas = false;
+				selectingSkills = true;
+				selectionDragMoved = false;
+				selectionStartX = selectionCurrentX = mouseX;
+				selectionStartY = selectionCurrentY = mouseY;
+				status = "拖动鼠标框选技能实例";
+				return true;
+			}
 			if (skillId == null) {
+				selectedSkills.clear();
 				draggingCanvas = true;
 			} else {
 				draggingSkill = skillId;
 				var world = toWorld(mouseX, mouseY);
 				dragOffsetX = world[0] - document.getSkillX(skillId);
 				dragOffsetY = world[1] - document.getSkillY(skillId);
+				draggingSelectedGroup = selectedSkills.contains(skillId);
+				groupDragStartPositions.clear();
+				if (draggingSelectedGroup) {
+					for (var selectedSkill : selectedSkills) {
+						if (document.getSkills().has(selectedSkill)) {
+							groupDragStartPositions.put(selectedSkill,
+									new int[]{document.getSkillX(selectedSkill), document.getSkillY(selectedSkill)});
+						}
+					}
+				} else {
+					selectedSkills.clear();
+				}
 			}
 			lastMouseX = mouseX;
 			lastMouseY = mouseY;
@@ -961,8 +1048,20 @@ public final class SkillsEditorScreen extends Screen {
 			super.mouseReleased(mouseX, mouseY, button);
 			return true;
 		}
+		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && selectingSkills) {
+			updateSelectionBox(mouseX, mouseY);
+			selectingSkills = false;
+			if (!selectionDragMoved) {
+				selectedSkills.clear();
+				status = "已清除技能选择";
+			}
+			selectionDragMoved = false;
+			return true;
+		}
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1) {
 			draggingSkill = null;
+			draggingSelectedGroup = false;
+			groupDragStartPositions.clear();
 			draggingCanvas = false;
 		}
 		return super.mouseReleased(mouseX, mouseY, button);
@@ -979,13 +1078,28 @@ public final class SkillsEditorScreen extends Screen {
 		if (button != GLFW.GLFW_MOUSE_BUTTON_1) {
 			return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
 		}
+		if (selectingSkills) {
+			updateSelectionBox(mouseX, mouseY);
+			return true;
+		}
 		if (draggingSkill != null) {
 			var world = toWorld(mouseX, mouseY);
 			var targetX = world[0] - dragOffsetX;
 			var targetY = world[1] - dragOffsetY;
 			var x = Screen.hasShiftDown() ? (int) Math.round(targetX) : snap(targetX);
 			var y = Screen.hasShiftDown() ? (int) Math.round(targetY) : snap(targetY);
-			document.moveSkill(draggingSkill, x, y);
+			if (draggingSelectedGroup && groupDragStartPositions.containsKey(draggingSkill)) {
+				var anchorStart = groupDragStartPositions.get(draggingSkill);
+				var groupDeltaX = x - anchorStart[0];
+				var groupDeltaY = y - anchorStart[1];
+				for (var entry : groupDragStartPositions.entrySet()) {
+					var start = entry.getValue();
+					document.moveSkill(entry.getKey(), start[0] + groupDeltaX, start[1] + groupDeltaY);
+				}
+				status = "正在整体移动 " + groupDragStartPositions.size() + " 个技能实例";
+			} else {
+				document.moveSkill(draggingSkill, x, y);
+			}
 			return true;
 		}
 		if (draggingCanvas) {
