@@ -72,7 +72,7 @@ jobs:
           echo "CURSEFORGE_FILE=Forge/build/libs/$name.jar" >> "$GITHUB_ENV"
 
       - name: Build mod
-        run: ./gradlew :Forge:build --no-daemon -Pmod_version="$CURSEFORGE_VERSION"
+        run: bash ./gradlew :Forge:build --no-daemon -Pmod_version="$CURSEFORGE_VERSION"
 
       - name: Verify release artifact
         run: |
