@@ -11,8 +11,8 @@ repositories {
 	}
 }
 
-base.archivesName.set("${project.properties["archives_base_name"]}")
-version = "${project.properties["mod_version"]}-${project.properties["minecraft_version"]}-forge"
+base.archivesName.set("puffish-skills-enhanced-forge-${project.properties["minecraft_version"]}")
+version = "${project.properties["mod_version"]}"
 group = "${project.properties["maven_group"]}"
 
 evaluationDependsOn(":Common")

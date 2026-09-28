@@ -1,0 +1,126 @@
+name: Publish to CurseForge
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, for example v0.1.0-forge-1.20.1
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: curseforge-${{ vars.CURSEFORGE_PROJECT_ID }}-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish-forge-1-20-1:
+    name: Build and publish Forge 1.20.1
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Validate CurseForge configuration
+        env:
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: |
+          test "$CURSEFORGE_PROJECT_ID" = "1715993" || {
+            echo "Set the repository variable CURSEFORGE_PROJECT_ID to 1715993."
+            exit 1
+          }
+          test -n "$CURSEFORGE_TOKEN" || {
+            echo "Set the repository secret CURSEFORGE_TOKEN."
+            exit 1
+          }
+
+      - name: Prepare version and artifact name
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          tag="${RELEASE_TAG#v}"
+          case "$tag" in
+            *-forge-1.20.1) version="${tag%-forge-1.20.1}" ;;
+            *)
+              echo "Expected a tag like v0.1.0-forge-1.20.1, got: $RELEASE_TAG"
+              exit 1
+              ;;
+          esac
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid mod version in release tag: $version"
+            exit 1
+          fi
+          name="puffish-skills-enhanced-forge-1.20.1-$version"
+          echo "CURSEFORGE_VERSION=$version" >> "$GITHUB_ENV"
+          echo "CURSEFORGE_NAME=$name" >> "$GITHUB_ENV"
+          echo "CURSEFORGE_FILE=Forge/build/libs/$name.jar" >> "$GITHUB_ENV"
+
+      - name: Build mod
+        run: ./gradlew :Forge:build --no-daemon -Pmod_version="$CURSEFORGE_VERSION"
+
+      - name: Verify release artifact
+        run: |
+          find Forge/build/libs -maxdepth 1 -type f -name '*.jar' -print
+          test -f "$CURSEFORGE_FILE" || {
+            echo "Expected release artifact was not built: $CURSEFORGE_FILE"
+            exit 1
+          }
+
+      - name: Prepare current release changelog
+        run: |
+          mkdir -p build
+          awk -v version="$CURSEFORGE_VERSION" '
+            /^##[[:space:]]+/ {
+              heading = $2
+              sub(/^\[/, "", heading)
+              sub(/\].*$/, "", heading)
+              if (found) exit
+              if (heading == version) {
+                found = 1
+                print
+                next
+              }
+            }
+            found { print }
+          ' CHANGELOG.md > build/curseforge-changelog.md
+          test -s build/curseforge-changelog.md || {
+            echo "No CHANGELOG.md section found for $CURSEFORGE_VERSION."
+            exit 1
+          }
+          grep -v -E '^##[[:space:]]+' build/curseforge-changelog.md | grep -q '[^[:space:]]' || {
+            echo "The changelog section for $CURSEFORGE_VERSION is empty."
+            exit 1
+          }
+
+      - name: Publish to CurseForge
+        uses: Kira-NT/mc-publish@v3
+        with:
+          curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: ${{ env.CURSEFORGE_FILE }}
+          version: ${{ env.CURSEFORGE_VERSION }}
+          name: ${{ env.CURSEFORGE_NAME }}
+          version-type: release
+          changelog-file: build/curseforge-changelog.md
+          loaders: forge
+          game-versions: 1.20.1
+          curseforge-dependencies: |
+            835091(required)
+            1470115(required)
+          java: 17
