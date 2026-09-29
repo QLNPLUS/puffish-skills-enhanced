@@ -26,6 +26,7 @@ public final class CategoryPropertiesScreen extends Screen {
 	private boolean unlockedByDefault;
 	private boolean exclusiveRoot;
 	private boolean eraseOnDeath;
+	private boolean deleteArmed;
 
 	public CategoryPropertiesScreen(EditorDocument document, SkillsEditorScreen parent) {
 		this(document, parent, parent);
@@ -92,10 +93,20 @@ public final class CategoryPropertiesScreen extends Screen {
 		addToggle(left, 342, "死亡时清空", eraseOnDeath, value -> eraseOnDeath = value);
 		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(experienceButtonLabel()), button -> openExperience())
 				.dimensions(left, 368, 194, 20).build());
+		if (!document.isDraft()) {
+			addDrawableChild(ButtonWidget.builder(EditorLanguage.text(deleteArmed ? "确认删除" : "删除分类"), button -> {
+				if (!deleteArmed) {
+					deleteArmed = true;
+					button.setMessage(EditorLanguage.text("确认删除"));
+				} else {
+					deleteCategory();
+				}
+			}).dimensions(left, 398, 92, 20).build());
+		}
 		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存设置"), button -> save())
-				.dimensions(left, 398, 126, 20).build());
+				.dimensions(left + 98, 398, 74, 20).build());
 		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("返回"), button -> returnToParent())
-				.dimensions(left + 136, 398, 58, 20).build());
+				.dimensions(left + 178, 398, 58, 20).build());
 	}
 
 	private void updateIconSuggestion() {
@@ -153,6 +164,12 @@ public final class CategoryPropertiesScreen extends Screen {
 	private void save() {
 		if (applyCategoryProperties()) {
 			returnToParent();
+		}
+	}
+
+	private void deleteCategory() {
+		if (applyCategoryProperties()) {
+			parent.requestBeforeLeaving(parent::deleteCurrentCategory);
 		}
 	}
 

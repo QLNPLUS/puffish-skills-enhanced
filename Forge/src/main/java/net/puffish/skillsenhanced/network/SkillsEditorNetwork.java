@@ -50,6 +50,8 @@ public final class SkillsEditorNetwork {
 				CategoryListS2C::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
 		CHANNEL.registerMessage(4, CategoryActionC2S.class, CategoryActionC2S::encode, CategoryActionC2S::decode,
 				CategoryActionC2S::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+		CHANNEL.registerMessage(5, EditorClosedS2C.class, EditorClosedS2C::encode, EditorClosedS2C::decode,
+				EditorClosedS2C::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
 	}
 
 	public static void openEditor(ServerPlayerEntity player, String documentJson) {
@@ -70,6 +72,10 @@ public final class SkillsEditorNetwork {
 
 	public static void createCategory(String namespace, String categoryId) {
 		CHANNEL.sendToServer(new CategoryActionC2S("create", namespace, categoryId));
+	}
+
+	public static void deleteCategory(String namespace, String categoryId) {
+		CHANNEL.sendToServer(new CategoryActionC2S("delete", namespace, categoryId));
 	}
 
 	private static void writeText(PacketByteBuf buffer, String text) {
@@ -189,6 +195,21 @@ public final class SkillsEditorNetwork {
 		}
 	}
 
+	private record EditorClosedS2C() {
+		private static void encode(EditorClosedS2C message, PacketByteBuf buffer) { }
+
+		private static EditorClosedS2C decode(PacketByteBuf buffer) {
+			return new EditorClosedS2C();
+		}
+
+		private static void handle(EditorClosedS2C message, Supplier<NetworkEvent.Context> supplier) {
+			var context = supplier.get();
+			context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+					() -> ForgeClientHooks::closeEditor));
+			context.setPacketHandled(true);
+		}
+	}
+
 	private record CategoryActionC2S(String action, String namespace, String categoryId) {
 		private static void encode(CategoryActionC2S message, PacketByteBuf buffer) {
 			writeText(buffer, message.action());
@@ -228,6 +249,17 @@ public final class SkillsEditorNetwork {
 							player.sendMessage(net.minecraft.text.Text.literal("已创建并打开分类 "
 									+ target.getNamespace() + ":" + target.getCategoryId()), false);
 						}));
+					} else if (message.action().equals("delete")) {
+						EditorStore.deleteCategory(message.namespace(), message.categoryId(), server)
+								.whenComplete((ignored, actionError) -> server.execute(() -> {
+									if (actionError != null) {
+										sendCategoryError(player, "删除分类后数据包重载失败", actionError);
+										return;
+									}
+									CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new EditorClosedS2C());
+									player.sendMessage(net.minecraft.text.Text.literal("已从当前世界的编辑器数据包中移除分类 "
+											+ message.namespace() + ":" + message.categoryId()), false);
+								}));
 					} else {
 						throw new IOException("未知的分类操作");
 					}

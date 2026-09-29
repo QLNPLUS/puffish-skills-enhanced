@@ -2,6 +2,7 @@ package net.puffish.skillsenhanced.client;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.GsonBuilder;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
 import net.minecraft.client.gui.screen.Screen;
@@ -10,6 +11,7 @@ import net.puffish.skillsenhanced.editor.RewardDefaults;
 
 /** List and JSON detail editor for built-in or extension-provided skill rewards. */
 final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
+	private static final com.google.gson.Gson PRETTY_JSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 	private static final String[][] QUICK_TYPES = {
 			{"puffish_skills:attribute", "属性"},
 			{"puffish_skills:command", "命令"},
@@ -63,7 +65,7 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 			html.append("</div><p class=\"hint reward-type-hint\">选择类型会填入一份可保存、可直接修改的默认 JSON。当前类型：")
 					.append(escapeHtml(currentType.isBlank() ? "未设置" : currentType))
 					.append("。第三方类型可直接编辑 JSON 的 type 字段。</p>")
-				.append(textArea("reward-json", "当前奖励 JSON", reward.toString(), "code"))
+				.append(textArea("reward-json", "当前奖励 JSON", PRETTY_JSON.toJson(reward), "code"))
 					.append("<p class=\"hint\">完整编辑奖励对象，支持 Pufferfish 原生奖励和其他模组提供的奖励类型。保留 type、data、required 及扩展字段。</p>");
 			if (currentType.equals("puffish_skills:command")) {
 				html.append("<p class=\"hint\">给予物品示例：命令设置为 give @s minecraft:diamond。</p>");
@@ -111,7 +113,7 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 		var rewards = editor.getRewardsByDefinitionId(definitionId);
 		if (selectedIndex < 0 || selectedIndex >= rewards.size()) return true;
 		try {
-			var parsed = JsonParser.parseString(value(page, "reward-json", rewards.get(selectedIndex).toString()));
+			var parsed = JsonParser.parseString(value(page, "reward-json", PRETTY_JSON.toJson(rewards.get(selectedIndex))));
 			if (!parsed.isJsonObject()) throw new IllegalArgumentException("JSON 顶层必须是对象。");
 			editor.setRewardByDefinitionId(definitionId, selectedIndex, parsed.getAsJsonObject());
 			setError(page, "");

@@ -33,6 +33,11 @@ public final class ForgeClientHooks {
 		public void createCategory(String namespace, String categoryId) {
 			SkillsEditorNetwork.createCategory(namespace, categoryId);
 		}
+
+		@Override
+		public void deleteCategory(String namespace, String categoryId) {
+			SkillsEditorNetwork.deleteCategory(namespace, categoryId);
+		}
 	};
 
 	private ForgeClientHooks() { }
@@ -77,6 +82,21 @@ public final class ForgeClientHooks {
 		} catch (RuntimeException exception) {
 			LOGGER.warn("Could not parse the available skill category list", exception);
 		}
+	}
+
+	public static void closeEditor() {
+		MinecraftClient.getInstance().execute(() -> {
+			var client = MinecraftClient.getInstance();
+			if (client.currentScreen instanceof SkillsEditorScreen
+					|| client.currentScreen != null && (client.currentScreen.getClass().getName().startsWith(
+							"net.puffish.skillsenhanced.client.Aui")
+							|| client.currentScreen.getClass().getName().equals(
+							"net.puffish.skillsenhanced.client.CategoryPropertiesScreen")
+							|| client.currentScreen.getClass().getName().equals(
+							"net.puffish.skillsenhanced.client.EditorUnsavedChangesScreen"))) {
+				client.setScreen(null);
+			}
+		});
 	}
 
 	private static Screen createAuiScreen(EditorDocument document) {

@@ -33,7 +33,7 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 	}
 
 	@Override protected String title() { return nodeMode ? "技能设置 · " + skillId : "技能定义 · " + definitionId; }
-	@Override protected int panelWidth() { return 440; }
+	@Override protected int panelWidth() { return nodeMode && instanceTab ? 640 : 1200; }
 
 	@Override
 	protected void buildForm(Document page) {
@@ -59,21 +59,16 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 					.append(field("definition-id", "定义 ID", definitionId))
 					.append(field("definition-title", "标题", editor.getDefinitionStringById(definitionId, "title", definitionId)))
 					.append(textArea("definition-description", "说明", editor.getDefinitionStringById(definitionId, "description", ""), ""))
-					.append(field("definition-icon", "图标值", editor.getIconValueByDefinitionId(definitionId),
-						iconType.equals("texture") ? "namespace:textures/gui/skill_icon.png" : ""))
+					.append(iconField())
 					.append(field("definition-size", "size", Float.toString(editor.getDefinitionFloatById(definitionId, "size", 1f))))
-					.append("<div class=\"button-row\">")
-					.append(button("cycle-icon", "图标类型: " + iconType, "", "icon-type"))
-					.append("</div>")
 					.append(field("definition-cost", "花费点数", Integer.toString(editor.getDefinitionIntById(definitionId, "cost", 1))))
 					.append(field("definition-required-skills", "所需技能", Integer.toString(editor.getDefinitionIntById(definitionId, "required_skills", 1))))
 					.append(field("definition-required-points", "所需点数", Integer.toString(editor.getDefinitionIntById(definitionId, "required_points", 0))))
 					.append(field("definition-required-spent", "已花费点数门槛", Integer.toString(editor.getDefinitionIntById(definitionId, "required_spent_points", 0))))
 					.append(field("definition-required-exclusions", "排斥门槛", Integer.toString(editor.getDefinitionIntById(definitionId, "required_exclusions", 0))))
-					.append("<div class=\"button-row\">")
+					.append("<div class=\"button-row compact\">")
 					.append(button("open-frame", "边框与状态纹理…", "", ""))
 					.append(button("open-rewards", "奖励编辑… (" + editor.getRewardsByDefinitionId(definitionId).size() + ")", "", ""))
-					.append("</div><div class=\"button-row\">")
 					.append(button("delete-definition", deleteDefinitionArmed ? "再次确认删除定义和引用实例"
 							: "删除定义及引用实例 (" + editor.getDefinitionUseCount(definitionId) + ")", "danger", "delete-definition"))
 					.append("</div><p class=\"hint\">定义 ID 在本分类中唯一；同一个定义可被多个技能实例引用。删除定义会同时删除引用它的实例和连线。</p>");
@@ -83,6 +78,15 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 
 	private String tabButton(String action, String label, boolean selected) {
 		return button(action, label + (selected ? " ·" : ""), selected ? "primary" : "", "");
+	}
+
+	private String iconField() {
+		return "<div class=\"field-row icon-value-row\"><label class=\"field-label\" for=\"definition-icon\">图标值</label>"
+				+ "<input class=\"field-input\" id=\"definition-icon\" type=\"text\" value=\""
+				+ escapeHtml(editor.getIconValueByDefinitionId(definitionId)) + "\" placeholder=\""
+				+ (iconType.equals("texture") ? "namespace:textures/gui/skill_icon.png" : "")
+				+ "\"><button id=\"icon-type\" type=\"button\" data-action=\"cycle-icon\">图标类型: "
+				+ escapeHtml(iconType) + "</button><button type=\"button\" data-action=\"browse-icon\">浏览</button></div>";
 	}
 
 	private String button(String action, String label, String style, String id) {
@@ -110,6 +114,7 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 				if (iconField != null) iconField.setAttribute("placeholder",
 						iconType.equals("texture") ? "namespace:textures/gui/skill_icon.png" : "");
 			}
+			case "browse-icon" -> openIconBrowser(page);
 			case "open-frame" -> {
 				if (applyDefinition(page)) showScreen(new AuiSkillFrameScreen(editor, definitionId, this));
 			}
@@ -119,6 +124,17 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 			case "save" -> save(page);
 			case "back" -> back();
 			default -> { }
+		}
+	}
+
+	private void openIconBrowser(Document page) {
+		// The parent AUI page is rebuilt when the overlay closes. Commit the current
+		// in-memory form values first, then store the chosen icon in the editor model.
+		if (applyDefinition(page)) {
+			showScreen(new AuiIconBrowserScreen(this, iconType, choice -> {
+				iconType = choice.type();
+				editor.setDefinitionIconById(definitionId, iconType, choice.value());
+			}));
 		}
 	}
 

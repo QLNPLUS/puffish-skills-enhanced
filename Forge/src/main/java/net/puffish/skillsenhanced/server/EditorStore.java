@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Objects;
@@ -38,7 +39,7 @@ public final class EditorStore {
 	public static EditorDocument create(String namespace, String categoryId, MinecraftServer server) throws IOException {
 		validateNamespace(namespace);
 		validateCategoryId(categoryId);
-		if (hasCategoryData(namespace, categoryId, server)) {
+		if (listCategories(server).contains(namespace + ":" + categoryId)) {
 			throw new IOException("分类已存在：" + namespace + ":" + categoryId + "；请使用 open 编辑它");
 		}
 		return EditorDocument.create(namespace, categoryId, categoryId);
@@ -73,9 +74,26 @@ public final class EditorStore {
 	public static List<String> listCategories(MinecraftServer server) throws IOException {
 		var categories = new LinkedHashSet<String>();
 		var resources = server.getResourceManager();
+		var generatedNamespaces = new HashSet<String>();
+		var generatedDataRoot = server.getSavePath(WorldSavePath.DATAPACKS).resolve(PACK_DIRECTORY).resolve("data");
+		if (Files.isDirectory(generatedDataRoot)) {
+			try (var namespaces = Files.list(generatedDataRoot)) {
+				for (var namespaceDirectory : namespaces.filter(Files::isDirectory).toList()) {
+					var configPath = namespaceDirectory.resolve("puffish_skills/config.json");
+					if (Files.isRegularFile(configPath)) {
+						var namespace = namespaceDirectory.getFileName().toString();
+						generatedNamespaces.add(namespace);
+						addCategories(categories, namespace, readObject(configPath), server);
+					}
+				}
+			}
+		}
 		// ResourceManager predicates receive the full resource path, including the starting directory.
 		for (var entry : resources.findResources("puffish_skills",
 				candidate -> candidate.getPath().equals("puffish_skills/config.json")).entrySet()) {
+			if (generatedNamespaces.contains(entry.getKey().getNamespace())) {
+				continue;
+			}
 			var config = readResourceObject(entry.getValue(), "config.json");
 			addCategories(categories, entry.getKey().getNamespace(), config, server);
 		}
@@ -89,7 +107,10 @@ public final class EditorStore {
 				for (var namespaceDirectory : namespaces.filter(Files::isDirectory).toList()) {
 					var configPath = namespaceDirectory.resolve("puffish_skills/config.json");
 					if (Files.isRegularFile(configPath)) {
-						addCategories(categories, namespaceDirectory.getFileName().toString(), readObject(configPath), server);
+						var namespace = namespaceDirectory.getFileName().toString();
+						if (!generatedNamespaces.contains(namespace)) {
+							addCategories(categories, namespace, readObject(configPath), server);
+						}
 					}
 				}
 			}
@@ -99,7 +120,7 @@ public final class EditorStore {
 		// directly, outside Minecraft's data-pack ResourceManager.
 		var fileConfigDirectory = pufferfishConfigDirectory();
 		var fileConfig = fileConfigDirectory.resolve("config.json");
-		if (Files.isRegularFile(fileConfig)) {
+		if (Files.isRegularFile(fileConfig) && !generatedNamespaces.contains("puffish_skills")) {
 			addCategories(categories, "puffish_skills", readObject(fileConfig), server);
 		}
 		var result = new ArrayList<>(categories);
@@ -192,6 +213,44 @@ public final class EditorStore {
 		return server.reloadResources(enabled);
 	}
 
+	public static CompletableFuture<Void> deleteCategory(String namespace, String categoryId, MinecraftServer server) throws IOException {
+		validateNamespace(namespace);
+		validateCategoryId(categoryId);
+		var root = server.getSavePath(WorldSavePath.DATAPACKS).resolve(PACK_DIRECTORY);
+		var configPath = root.resolve("data").resolve(namespace).resolve("puffish_skills").resolve("config.json");
+		var config = readMergedPackConfig(server, namespace, configPath);
+		var categories = config.has("categories") && config.get("categories").isJsonArray()
+				? config.getAsJsonArray("categories") : new JsonArray();
+		var removed = false;
+		for (int i = categories.size() - 1; i >= 0; i--) {
+			var entry = categories.get(i);
+			if (entry.isJsonPrimitive() && entry.getAsJsonPrimitive().isString()
+					&& entry.getAsString().equals(categoryId)) {
+				categories.remove(i);
+				removed = true;
+			}
+		}
+		if (!removed) {
+			throw new IOException("找不到分类：" + namespace + ":" + categoryId);
+		}
+		config.add("categories", categories);
+		if (!config.has("version")) {
+			config.addProperty("version", CONFIG_VERSION);
+		}
+		writeAtomic(configPath, GSON.toJson(config));
+		writePackMetadata(root);
+
+		var packManager = server.getDataPackManager();
+		packManager.scanPacks();
+		if (!packManager.getNames().contains(PACK_ID)) {
+			throw new IOException("分类已从编辑器配置移除，但 Minecraft 未能识别编辑器数据包");
+		}
+		var enabled = new ArrayList<>(packManager.getEnabledNames());
+		enabled.remove(PACK_ID);
+		enabled.add(0, PACK_ID);
+		return server.reloadResources(enabled);
+	}
+
 	private static void writeDocument(EditorDocument document, MinecraftServer server) throws IOException {
 		var root = server.getSavePath(WorldSavePath.DATAPACKS).resolve(PACK_DIRECTORY);
 		var configPath = root.resolve("data").resolve(document.getNamespace())
@@ -240,6 +299,10 @@ public final class EditorStore {
 			}
 		}
 		writeAtomic(configPath, GSON.toJson(config));
+		writePackMetadata(root);
+	}
+
+	private static void writePackMetadata(Path root) throws IOException {
 		var packMetadata = new JsonObject();
 		var pack = new JsonObject();
 		pack.addProperty("pack_format", DATA_PACK_FORMAT);
@@ -266,13 +329,6 @@ public final class EditorStore {
 			config.remove("show_warnings");
 		}
 		var categories = new JsonArray();
-		appendCategories(categories, config);
-		if (Files.isRegularFile(kubeJsConfig)) {
-			appendCategories(categories, readObject(kubeJsConfig));
-		}
-		if (standaloneConfig != null && Files.isRegularFile(standaloneConfig)) {
-			appendCategories(categories, readObject(standaloneConfig));
-		}
 		if (Files.exists(generatedConfig)) {
 			var generated = readObject(generatedConfig);
 			appendCategories(categories, generated);
@@ -280,6 +336,14 @@ public final class EditorStore {
 				if (!entry.getKey().equals("categories")) {
 					config.add(entry.getKey(), entry.getValue().deepCopy());
 				}
+			}
+		} else {
+			appendCategories(categories, config);
+			if (Files.isRegularFile(kubeJsConfig)) {
+				appendCategories(categories, readObject(kubeJsConfig));
+			}
+			if (standaloneConfig != null && Files.isRegularFile(standaloneConfig)) {
+				appendCategories(categories, readObject(standaloneConfig));
 			}
 		}
 		config.add("categories", categories);

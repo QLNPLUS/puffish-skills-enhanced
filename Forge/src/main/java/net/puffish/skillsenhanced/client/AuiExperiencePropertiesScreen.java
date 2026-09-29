@@ -46,6 +46,11 @@ final class AuiExperiencePropertiesScreen extends AuiEditorFormScreen {
 				.append(button("cycle-curve", "每级经验类型: " + curveType, "", "curve-type"))
 				.append("</div>")
 				.append(field("experience-curve", curveType.equals("values") ? "每级经验值（逗号分隔）" : "每级经验表达式", curveValue))
+				.append("<div class=\"section-title\">经验来源预设（点击后追加到 JSON）</div><div class=\"button-row\">")
+				.append(presetButton("kill", "击杀生物 (+5)"))
+				.append(presetButton("fish", "钓鱼 (+5)"))
+				.append(presetButton("craft", "合成铁剑 (+5)"))
+				.append("</div>")
 				.append(textArea("experience-sources", "经验来源 JSON 数组", sourceJson, "code"))
 				.append("<p class=\"hint\">表达式可使用 level 变量。来源数组中的每项可填写来源 type、data 和 team_sharing；完整 JSON 可兼容其他模组添加的来源类型。</p>");
 		if (editor.hasExchangeConfig()) {
@@ -57,6 +62,11 @@ final class AuiExperiencePropertiesScreen extends AuiEditorFormScreen {
 	private String button(String action, String label, String style, String id) {
 		return "<button id=\"" + escapeHtml(id) + "\" type=\"button\" data-action=\"" + escapeHtml(action)
 				+ "\" class=\"" + escapeHtml(style) + "\">" + escapeHtml(label) + "</button>";
+	}
+
+	private String presetButton(String preset, String label) {
+		return "<button type=\"button\" data-action=\"add-preset\" data-preset=\"" + escapeHtml(preset)
+				+ "\">" + escapeHtml(label) + "</button>";
 	}
 
 	@Override
@@ -72,10 +82,39 @@ final class AuiExperiencePropertiesScreen extends AuiEditorFormScreen {
 				setText(page, "form-error", curveType.equals("values")
 						? "每级经验值请输入逗号分隔的正整数。" : "表达式支持使用 level 变量。");
 			}
+			case "add-preset" -> addPreset(target.getAttribute("data-preset"), page);
 			case "save" -> save(page);
 			case "back" -> back();
 			default -> { }
 		}
+	}
+
+	private void addPreset(String preset, Document page) {
+		try {
+			var parsed = JsonParser.parseString(value(page, "experience-sources", "[]"));
+			if (!parsed.isJsonArray()) throw new IllegalArgumentException("经验来源必须是 JSON 数组。");
+			parsed.getAsJsonArray().add(createPreset(preset));
+			setValue(page, "experience-sources", PRETTY_JSON.create().toJson(parsed.getAsJsonArray()));
+			setError(page, "已添加预设；你可以继续编辑来源 JSON。");
+		} catch (RuntimeException exception) {
+			setError(page, "请先修复经验来源 JSON，再添加预设：" + exception.getMessage());
+		}
+	}
+
+	private JsonObject createPreset(String preset) {
+		var json = switch (preset) {
+			case "kill" -> """
+					{"type":"puffish_skills:kill_entity","data":{"experience":"5"}}
+					""";
+			case "fish" -> """
+					{"type":"puffish_skills:fish_item","data":{"variables":{"is_fish":{"operations":[{"type":"get_fished_item_stack"},{"type":"puffish_skills:test","data":{"item":"#fishes"}}]}},"experience":[{"condition":"is_fish","expression":"5"}]}}
+					""";
+			case "craft" -> """
+					{"type":"puffish_skills:craft_item","data":{"variables":{"is_iron_sword":{"operations":[{"type":"get_crafted_item_stack"},{"type":"puffish_skills:test","data":{"item":"minecraft:iron_sword"}}]}},"experience":[{"condition":"is_iron_sword","expression":"5"}]}}
+					""";
+			default -> throw new IllegalArgumentException("未知经验来源预设");
+		};
+		return JsonParser.parseString(json).getAsJsonObject();
 	}
 
 	private void save(Document page) {

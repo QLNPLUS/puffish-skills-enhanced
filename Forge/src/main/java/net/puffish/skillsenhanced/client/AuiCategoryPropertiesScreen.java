@@ -15,6 +15,7 @@ final class AuiCategoryPropertiesScreen extends AuiEditorFormScreen {
 	private boolean unlockedByDefault;
 	private boolean exclusiveRoot;
 	private boolean eraseOnDeath;
+	private boolean deleteArmed;
 
 	AuiCategoryPropertiesScreen(EditorDocument editor, SkillsEditorScreen canvas, Screen returnScreen) {
 		this.editor = editor;
@@ -30,18 +31,20 @@ final class AuiCategoryPropertiesScreen extends AuiEditorFormScreen {
 	}
 
 	@Override protected String title() { return "分类设置 · " + editor.getNamespace() + ":" + editor.getCategoryId(); }
-	@Override protected int panelWidth() { return 430; }
+	@Override protected int panelWidth() { return 1200; }
 
 	@Override
 	protected void buildForm(Document page) {
 		var content = new StringBuilder();
 		content.append(field("cat-title", "标题", editor.getCategoryString("title", editor.getCategoryId())));
 		content.append(textArea("cat-description", "说明", editor.getCategoryString("description", ""), ""));
-		content.append(field("cat-icon", "分类图标值", editor.getCategoryIconValue(),
-				iconType.equals("texture") ? "namespace:textures/gui/category_icon.png" : ""));
-		content.append("<div class=\"button-row\">")
-				.append(button("cycle-icon", "图标类型: " + iconType, "", "cat-icon-type"))
-				.append("</div><div class=\"section-title\">背景</div>")
+		content.append("<div class=\"field-row icon-value-row\"><label class=\"field-label\" for=\"cat-icon\">分类图标值</label>")
+				.append("<input class=\"field-input\" id=\"cat-icon\" type=\"text\" value=\"")
+				.append(escapeHtml(editor.getCategoryIconValue())).append("\" placeholder=\"")
+				.append(iconType.equals("texture") ? "namespace:textures/gui/category_icon.png" : "")
+				.append("\"><button id=\"cat-icon-type\" type=\"button\" data-action=\"cycle-icon\">图标类型: ")
+				.append(escapeHtml(iconType)).append("</button><button type=\"button\" data-action=\"browse-icon\">浏览</button></div>")
+				.append("<div class=\"section-title\">背景</div>")
 				.append(field("cat-background", "背景纹理", editor.getCategoryBackgroundTexture("minecraft:textures/gui/advancements/backgrounds/stone.png"),
 						"namespace:textures/gui/category_background.png"))
 				.append(field("cat-bg-width", "自定义宽度", Integer.toString(editor.getCategoryBackgroundWidth())))
@@ -52,13 +55,14 @@ final class AuiCategoryPropertiesScreen extends AuiEditorFormScreen {
 				.append("</div><div class=\"section-title\">点数与行为</div>")
 				.append(field("cat-starting-points", "起始点数", Integer.toString(editor.getCategoryInt("starting_points", 0))))
 				.append(field("cat-spent-limit", "点数上限", editor.getCategoryString("spent_points_limit", "")))
-				.append("<div class=\"button-row\">")
+				.append("<div class=\"button-row compact\">")
 				.append(button("toggle-unlocked", "默认解锁: " + yesNo(unlockedByDefault), "", "cat-unlocked"))
 				.append(button("toggle-exclusive", "根技能互斥: " + yesNo(exclusiveRoot), "", "cat-exclusive"))
 				.append(button("toggle-erase", "死亡时清空: " + yesNo(eraseOnDeath), "", "cat-erase"))
-				.append("</div><div class=\"button-row\">")
 				.append(button("experience", editor.hasExperienceConfig() ? "经验设置… (已启用)" : "配置经验… (未启用)", "", ""))
+				.append(editor.isDraft() ? "" : button("delete-category", deleteArmed ? "再次确认删除分类" : "删除当前分类", "danger", "delete-category"))
 				.append("</div><p class=\"hint\">纹理尺寸和起始点数使用非负整数；留空点数上限表示不限制。</p>");
+		if (!editor.isDraft()) content.append("<p class=\"hint\">删除会从当前世界编辑器数据包配置中移除分类引用；相关文件会保留，便于恢复。</p>");
 		setContent(page, content.toString());
 	}
 
@@ -77,6 +81,7 @@ final class AuiCategoryPropertiesScreen extends AuiEditorFormScreen {
 				if (iconField != null) iconField.setAttribute("placeholder",
 						iconType.equals("texture") ? "namespace:textures/gui/category_icon.png" : "");
 			}
+			case "browse-icon" -> openIconBrowser(page);
 			case "toggle-background" -> {
 				customBackground = !customBackground;
 				setText(page, "cat-background-type", "背景格式: " + (customBackground ? "自定义" : "原版平铺"));
@@ -101,9 +106,25 @@ final class AuiCategoryPropertiesScreen extends AuiEditorFormScreen {
 				setText(page, "cat-erase", "死亡时清空: " + yesNo(eraseOnDeath));
 			}
 			case "experience" -> openExperience(page);
+			case "delete-category" -> deleteCategory(page);
 			case "save" -> save(page);
 			case "back" -> back();
 			default -> { }
+		}
+	}
+
+	private void deleteCategory(Document page) {
+		if (!deleteArmed) {
+			deleteArmed = true;
+			setText(page, "delete-category", "再次确认删除分类");
+			setError(page, "再次点击将从当前世界的编辑器数据包中移除该分类。");
+			return;
+		}
+		if (!applyCategoryProperties(page)) return;
+		if (returnScreen instanceof AuiSkillsEditorScreen editorScreen) {
+			editorScreen.deleteCurrentCategoryWithPrompt();
+		} else {
+			canvas.requestBeforeLeaving(canvas::deleteCurrentCategory);
 		}
 	}
 
@@ -118,6 +139,15 @@ final class AuiCategoryPropertiesScreen extends AuiEditorFormScreen {
 		}
 		if (applyCategoryProperties(page)) {
 			showScreen(new AuiExperiencePropertiesScreen(editor, this));
+		}
+	}
+
+	private void openIconBrowser(Document page) {
+		if (applyCategoryProperties(page)) {
+			showScreen(new AuiIconBrowserScreen(this, iconType, choice -> {
+				iconType = choice.type();
+				editor.setCategoryIcon(iconType, choice.value());
+			}));
 		}
 	}
 

@@ -97,9 +97,25 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 
 	private void prepareCanvasViewport(Document page, MinecraftClient client) {
 		page.setViewportZoom(EditorTheme.uiScale());
-		var viewport = page.getViewportSize();
-		canvas.prepareExternalScreen(client, Math.max(1, (int) Math.round(viewport.width())),
-				Math.max(1, (int) Math.round(viewport.height())), this);
+		var scaleX = Math.max(0.0001, page.getViewportScaleX());
+		var scaleY = Math.max(0.0001, page.getViewportScaleY());
+		// Keep the native canvas in the same logical coordinate space as the zoomed AUI page.
+		// Using the scaled screen dimensions avoids a stale/rounded document viewport leaving
+		// an uncovered strip at the right or bottom edge.
+		var canvasElement = page.getElementById("editor-canvas");
+		var canvasBounds = canvasElement == null ? null : canvasElement.getBoundingClientRect();
+		var logicalWidth = width / scaleX;
+		var logicalHeight = height / scaleY;
+		if (canvasBounds != null) {
+			logicalWidth = Math.max(logicalWidth, canvasBounds.right);
+			logicalHeight = Math.max(logicalHeight, canvasBounds.bottom + 32.0);
+		}
+		canvas.prepareExternalScreen(client, Math.max(1, (int) Math.ceil(logicalWidth)),
+				Math.max(1, (int) Math.ceil(logicalHeight)), this);
+		if (canvasBounds != null) {
+			canvas.setExternalCanvasViewport(canvasBounds.left, canvasBounds.top, canvasBounds.right,
+					canvasBounds.bottom, scaleX, scaleY);
+		}
 	}
 
 	@Override
@@ -241,6 +257,10 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		}
 		var dialog = new AuiUnsavedChangesScreen(this, canvas, continueAction);
 		EditorOverlayNavigation.open(MinecraftClient.getInstance(), this, dialog);
+	}
+
+	void deleteCurrentCategoryWithPrompt() {
+		requestBeforeLeaving(canvas::deleteCurrentCategory);
 	}
 
 	@Override
@@ -484,6 +504,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 		lastStatus = canvas.getStatus();
 		setTextWhenChanged(page, "zoom-label", canvas.getZoomLabel(), lastZoom);
 		lastZoom = canvas.getZoomLabel();
+		setText(page, "cursor-position", canvas.getCursorPositionLabel());
 		setTextWhenChanged(page, "connection-mode", canvas.getConnectionModeLabel(), lastConnectionMode);
 		lastConnectionMode = canvas.getConnectionModeLabel();
 		var connectionModeButton = page.getElementById("connection-mode");
@@ -528,7 +549,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			var highlighted = outline.highlighted();
 			var outlineColor = highlighted && !outline.hovered() ? theme.lightCss()
 					: outline.hovered() && !outline.selected() && !outline.connecting() ? "#eef3f4" : theme.brightCss();
-			var baseStrokeWidth = outline.connecting() ? 1.0 : 2.0;
+			var baseStrokeWidth = 2.0;
 			var strokeWidth = baseStrokeWidth / Math.max(0.0001, page.getViewportScaleX());
 			var active = outline.selected() || outline.connecting();
 			html.append("<div class=\"canvas-node-outline");
@@ -693,18 +714,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 			return false;
 		}
 		var viewport = page.getViewportSize();
-		if (y >= 7 && y < 27) {
-			if (x >= viewport.width() - 192 && x < viewport.width() - 172
-					&& !"ui-zoom-in".equals(actualAction)) {
-				adjustEditorUiScale(1);
-				return true;
-			}
-			if (x >= viewport.width() - 168 && x < viewport.width() - 148
-					&& !"ui-zoom-out".equals(actualAction)) {
-				adjustEditorUiScale(-1);
-				return true;
-			}
-		}
+		if ("ui-zoom-in".equals(actualAction) || "ui-zoom-out".equals(actualAction)) return false;
 		if (y < viewport.height() - 25 || y >= viewport.height() - 5) {
 			return false;
 		}

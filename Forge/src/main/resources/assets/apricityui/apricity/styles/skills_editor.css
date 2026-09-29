@@ -39,9 +39,14 @@ html, body {
 #toolbar {
 	top: 0;
 	height: 34px;
+	display: flex;
+	align-items: center;
+	gap: 3px;
+	padding: 0 8px;
 	z-index: 20;
 	border-bottom: 2px solid var(--bedrock-green);
 	box-shadow: 0 1px 2px rgba(0, 0, 0, .32);
+	overflow: visible;
 }
 
 #footer {
@@ -53,13 +58,13 @@ html, body {
 }
 
 #editor-title {
-	position: absolute;
-	left: 478px;
-	right: 156px;
-	top: 12px;
+	position: relative;
+	flex: 1 1 auto;
+	min-width: 0;
 	height: 12px;
 	white-space: nowrap;
 	overflow: hidden;
+	text-overflow: ellipsis;
 	color: var(--bedrock-text);
 }
 
@@ -80,13 +85,26 @@ html, body {
 	box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 1px 1px rgba(0, 0, 0, .4);
 }
 
+#toolbar > .toolbar-button {
+	position: relative;
+	top: auto;
+	left: auto;
+	right: auto;
+	flex: 0 1 auto;
+	min-width: 0;
+	height: 20px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
 .toolbar-button:hover { background: #4b5559; border-color: var(--bedrock-green-bright); }
 .toolbar-button:active { background: #252a2d; transform: translateY(1px); }
 
-#add-skill { left: 8px; width: 68px; }
-#category-settings { left: 80px; width: 72px; }
-#create-category { left: 156px; width: 72px; }
-#category-picker { position: absolute; z-index: 30; left: 232px; top: 7px; width: 144px; }
+#add-skill { width: 68px; min-width: 48px; }
+#category-settings { width: 72px; min-width: 52px; }
+#create-category { width: 72px; min-width: 52px; }
+#category-picker { position: relative; z-index: 30; left: auto; top: auto; flex: 0 1 144px; min-width: 80px; width: 144px; }
 #category-picker-toggle { position: relative; inset: auto; top: 0; left: 0; width: 100%; height: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .category-menu {
 	display: none;
@@ -115,28 +133,28 @@ html, body {
 	white-space: nowrap;
 }
 .category-option:hover { background: var(--bedrock-selected-bg); color: #ffffff; }
-#import-category { left: 380px; width: 68px; }
+#import-category { width: 68px; min-width: 48px; }
 #connection-mode { left: 8px; width: 58px; }
 #connection-mode:hover { border-color: var(--bedrock-green-bright); }
 #connection-type { left: 70px; width: 46px; }
 #connection-direction { left: 120px; width: 46px; }
 #preview-state { left: 170px; width: 100px; }
-#editor-title { left: 462px; }
 #save-editor {
-	right: 56px;
 	width: 88px;
+	flex: 0 1 88px !important;
+	min-width: 60px;
 	border-color: var(--bedrock-green-bright);
 	background: var(--bedrock-green);
 }
 #help-editor {
-	right: 196px;
 	width: 20px;
+	flex: 0 1 20px !important;
 }
-#ui-zoom-in { right: 172px; width: 20px; }
-#ui-zoom-out { right: 148px; width: 20px; }
+#ui-zoom-in { width: 20px; flex: 0 1 20px !important; }
+#ui-zoom-out { width: 20px; flex: 0 1 20px !important; }
 #ui-zoom-in, #ui-zoom-out { padding: 0; }
 #save-editor:hover { background: var(--bedrock-green-hover); }
-#close-editor { right: 8px; width: 42px; border-color: #c65f58; background: #623632; }
+#close-editor { width: 42px; min-width: 34px; flex: 0 1 42px !important; border-color: #c65f58; background: #623632; }
 #close-editor:hover { border-color: #e1766e; background: #754039; }
 #close-editor:active { border-color: #c65f58; background: #512f2c; }
 
@@ -278,6 +296,7 @@ html, body {
 }
 #status { position: absolute; left: 280px; right: 108px; top: 10px; white-space: nowrap; overflow: hidden; color: var(--bedrock-text); text-align: center; pointer-events: none; }
 #zoom-label { position: absolute; right: 80px; top: 10px; color: #c0c7ca; }
+#cursor-position { position: absolute; right: 112px; top: 10px; min-width: 84px; color: #c0c7ca; text-align: right; }
 #theme-colors { position: absolute; right: 8px; top: 10px; display: flex; align-items: center; gap: 3px; }
 .theme-swatch { flex: 0 0 9px; width: 9px; min-height: 9px; height: 9px; padding: 0; border: 1px solid #687176; border-bottom-color: #151719; border-radius: 1px; box-shadow: 0 1px 1px rgba(0, 0, 0, .5); }
 .theme-swatch.selected, .theme-swatch:hover { outline: 1px solid var(--bedrock-green-bright); outline-offset: 1px; }

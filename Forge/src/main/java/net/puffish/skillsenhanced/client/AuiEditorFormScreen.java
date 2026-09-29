@@ -26,13 +26,25 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	@Override
 	protected void init() {
 		super.init();
-		populatePage(getLinkedDocument());
+		var client = MinecraftClient.getInstance();
+		EditorTheme.loadIfNeeded(client.runDirectory.toPath());
+		var page = getLinkedDocument();
+		applyEditorViewport(page);
+		populatePage(page);
 	}
 
 	@Override
 	public void resize(MinecraftClient client, int width, int height) {
 		super.resize(client, width, height);
-		populatePage(getLinkedDocument());
+		var page = getLinkedDocument();
+		applyEditorViewport(page);
+		populatePage(page);
+	}
+
+	private void applyEditorViewport(Document page) {
+		if (page != null) {
+			page.setViewportZoom(EditorTheme.uiScale());
+		}
 	}
 
 	@Override
@@ -73,6 +85,7 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	protected abstract int panelWidth();
 	protected abstract void buildForm(Document page);
 	protected abstract void handleAction(String action, Element target, Document page);
+	protected void handleInput(Element target, Document page) { }
 	protected abstract void back();
 	protected String primaryActionLabel() { return "保存"; }
 	protected String primaryAction() { return "save"; }
@@ -84,7 +97,7 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 		this.overlayParent = overlayParent;
 	}
 
-	private float documentZ() {
+	protected final float documentZ() {
 		var z = FORM_DOCUMENT_Z;
 		var parent = overlayParent;
 		while (parent instanceof AuiEditorFormScreen form) {
@@ -122,12 +135,14 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 		var window = page.getElementById("form-window");
 		if (window != null) {
 			window.setInlineStyleProperty("width", panelWidth() + "px");
+			window.setAttribute("class", panelWidth() >= 900 ? "wide-form" : "");
 		}
 		applyTheme(page);
 		buildForm(page);
 		if (boundDocument != page) {
 			boundDocument = page;
 			page.addEventListener("mousedown", this::onMouseDown);
+			page.addEventListener("input", this::onInput);
 		}
 	}
 
@@ -245,6 +260,12 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 		}
 		event.preventDefault();
 		handleAction(actionElement.getAttribute("data-action"), actionElement, getLinkedDocument());
+	}
+
+	private void onInput(Event event) {
+		if (event.target instanceof Element target) {
+			handleInput(target, getLinkedDocument());
+		}
 	}
 
 	private Element closestAction(Object target) {

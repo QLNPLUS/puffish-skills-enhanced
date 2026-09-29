@@ -7,4 +7,6 @@ public interface CategoryActions {
 	void importCategory(String namespace, String categoryId);
 
 	void createCategory(String namespace, String categoryId);
+
+	void deleteCategory(String namespace, String categoryId);
 }

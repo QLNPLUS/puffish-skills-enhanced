@@ -579,6 +579,11 @@ public final class EditorDocument {
 		category.addProperty("erase_on_death", eraseOnDeath);
 	}
 
+	public void setCategoryIcon(String iconType, String iconValue) {
+		category.add("icon", updateIcon(category.has("icon") && category.get("icon").isJsonObject()
+				? category.getAsJsonObject("icon") : null, iconType, iconValue));
+	}
+
 	public String getCategoryString(String field, String fallback) {
 		if (!category.has(field)) {
 			return fallback;
@@ -708,6 +713,16 @@ public final class EditorDocument {
 		definition.addProperty("required_points", requiredPoints);
 		setOptionalInt(definition, "required_spent_points", requiredSpentPoints);
 		setOptionalInt(definition, "required_exclusions", requiredExclusions);
+	}
+
+	public void setDefinitionIconById(String definitionId, String iconType, String iconValue) {
+		var definition = definitions.getAsJsonObject(definitionId);
+		if (definition == null) {
+			return;
+		}
+		var icon = definition.has("icon") && definition.get("icon").isJsonObject()
+				? definition.getAsJsonObject("icon") : null;
+		definition.add("icon", updateIcon(icon, iconType, iconValue));
 	}
 
 	private static void setOptionalInt(JsonObject object, String field, int value) {

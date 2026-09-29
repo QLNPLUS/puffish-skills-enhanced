@@ -54,6 +54,8 @@ public final class SkillsEditorScreen extends Screen {
 	private boolean draggingCanvas;
 	private boolean selectingSkills;
 	private boolean selectionDragMoved;
+	private boolean selectionAdditive;
+	private final Set<String> selectionBaseSkills = new LinkedHashSet<>();
 	private double selectionStartX;
 	private double selectionStartY;
 	private double selectionCurrentX;
@@ -61,6 +63,20 @@ public final class SkillsEditorScreen extends Screen {
 	private final Set<String> selectedSkills = new LinkedHashSet<>();
 	private double lastMouseX;
 	private double lastMouseY;
+	private double canvasPanStartX;
+	private double canvasPanStartY;
+	private double cursorMouseX;
+	private double cursorMouseY;
+	private boolean cursorOverCanvas;
+	private double canvasViewportLeft = SIDEBAR_WIDTH;
+	private double canvasViewportTop = CANVAS_TOP;
+	private double canvasViewportRight;
+	private double canvasViewportBottom;
+	private double canvasRenderScaleX = 1.0;
+	private double canvasRenderScaleY = 1.0;
+	private long lastBackgroundClickNanos;
+	private double lastBackgroundClickX;
+	private double lastBackgroundClickY;
 	private boolean connectionMode;
 	private boolean exclusiveConnection;
 	private boolean bidirectional = true;
@@ -105,6 +121,10 @@ public final class SkillsEditorScreen extends Screen {
 	@Override
 	protected void init() {
 		clearChildren();
+		canvasViewportRight = Math.max(SIDEBAR_WIDTH + 1, width);
+		canvasViewportBottom = Math.max(CANVAS_TOP + 1, height - CANVAS_BOTTOM);
+		canvasRenderScaleX = 1.0;
+		canvasRenderScaleY = 1.0;
 		if (client != null) {
 			EditorTheme.loadIfNeeded(client.runDirectory.toPath());
 		}
@@ -123,9 +143,7 @@ public final class SkillsEditorScreen extends Screen {
 				.dimensions(380, 7, 68, 20).build());
 		var footerButtonTop = height - CANVAS_BOTTOM + 7;
 		addDrawableChild(new ConnectionModeButton(8, footerButtonTop, 58, 20, () -> connectionMode, () -> {
-			connectionMode = !connectionMode;
-			firstConnectionSkill = null;
-			status = connectionMode ? "依次点击两个技能创建连线；右键连线可删除" : "连线模式已关闭";
+			toggleConnectionMode();
 			init();
 		}));
 		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(exclusiveConnection ? "排斥" : "普通"), button -> {
@@ -170,8 +188,26 @@ public final class SkillsEditorScreen extends Screen {
 		this.textRenderer = client.textRenderer;
 		this.width = width;
 		this.height = height;
+		canvasViewportRight = Math.max(SIDEBAR_WIDTH + 1, width);
+		canvasViewportBottom = Math.max(CANVAS_TOP + 1, height - CANVAS_BOTTOM);
+		canvasRenderScaleX = 1.0;
+		canvasRenderScaleY = 1.0;
 		EditorTheme.loadIfNeeded(client.runDirectory.toPath());
 		this.returnScreen = returnScreen == null ? this : returnScreen;
+	}
+
+	/** Keeps native graph drawing aligned to the actual AUI canvas bounds at editor zoom levels. */
+	public void setExternalCanvasViewport(double left, double top, double right, double bottom,
+			double renderScaleX, double renderScaleY) {
+		if (!Double.isFinite(left) || !Double.isFinite(top) || !Double.isFinite(right) || !Double.isFinite(bottom)) {
+			return;
+	}
+		canvasViewportLeft = Math.max(0.0, left);
+		canvasViewportTop = Math.max(0.0, top);
+		canvasViewportRight = Math.max(canvasViewportLeft + 1.0, right);
+		canvasViewportBottom = Math.max(canvasViewportTop + 1.0, bottom);
+		canvasRenderScaleX = Double.isFinite(renderScaleX) && renderScaleX > 0.0 ? renderScaleX : 1.0;
+		canvasRenderScaleY = Double.isFinite(renderScaleY) && renderScaleY > 0.0 ? renderScaleY : 1.0;
 	}
 
 	public void selectTheme(String themeId) {
@@ -207,6 +243,7 @@ public final class SkillsEditorScreen extends Screen {
 	public void discardUnsavedChanges() {
 		document.restoreEditableData(EditorDocument.fromJson(savedSnapshot));
 		selectedSkills.clear();
+		selectionBaseSkills.clear();
 		groupDragStartPositions.clear();
 		firstConnectionSkill = null;
 		highlightedDefinition = null;
@@ -229,7 +266,7 @@ public final class SkillsEditorScreen extends Screen {
 			}
 			var screen = toScreen(document.getSkillX(skillId), document.getSkillY(skillId));
 			var halfSize = Math.round(13f * definitionSize(skillId) * (float) scale);
-			if (selected) {
+			if (selected || connecting) {
 				halfSize += 3;
 			}
 			outlines.add(new CanvasNodeOutline(screen[0], screen[1], halfSize * 2 + 1,
@@ -268,6 +305,21 @@ public final class SkillsEditorScreen extends Screen {
 
 	public String getZoomLabel() {
 		return String.format("%.0f%%", scale * 100);
+	}
+
+	public String getCursorPositionLabel() {
+		if (!cursorOverCanvas) {
+			return "";
+		}
+		var world = toWorld(cursorMouseX, cursorMouseY);
+		return String.format(java.util.Locale.ROOT, "X %d, Y %d", Math.round(world[0]), Math.round(world[1]));
+	}
+
+	public void centerCanvasView() {
+		panX = 0.0;
+		panY = 0.0;
+		scale = 1.0;
+		status = "画布已居中并重置为 100%";
 	}
 
 	public String getConnectionModeLabel() {
@@ -386,12 +438,23 @@ public final class SkillsEditorScreen extends Screen {
 		status = "正在导入 " + selectedCategory + "…";
 	}
 
-	private void requestBeforeLeaving(Runnable continueAction) {
+	public void requestBeforeLeaving(Runnable continueAction) {
 		if (!hasUnsavedChanges()) {
 			continueAction.run();
 			return;
 		}
 		openScreen(new EditorUnsavedChangesScreen(this, this, continueAction));
+	}
+
+	public void deleteCurrentCategory() {
+		if (categoryActions == null || document.isDraft()) {
+			status = "当前分类无法从服务端数据包中删除";
+			return;
+		}
+		var namespace = document.getNamespace();
+		var categoryId = document.getCategoryId();
+		categoryActions.deleteCategory(namespace, categoryId);
+		status = "正在删除分类并重载数据包：" + namespace + ":" + categoryId;
 	}
 
 	@Override
@@ -486,6 +549,12 @@ public final class SkillsEditorScreen extends Screen {
 	public void toggleConnectionMode() {
 		connectionMode = !connectionMode;
 		firstConnectionSkill = null;
+		selectedSkills.clear();
+		selectionBaseSkills.clear();
+		selectingSkills = false;
+		selectionDragMoved = false;
+		draggingSelectedGroup = false;
+		groupDragStartPositions.clear();
 		status = connectionMode ? "依次点击两个技能创建连线；右键连线可删除" : "连线模式已关闭";
 	}
 
@@ -572,6 +641,10 @@ public final class SkillsEditorScreen extends Screen {
 		context.fill(0, height - CANVAS_BOTTOM, width, height, 0xff242832);
 		var footerStatusCenter = (280 + width - 110) / 2;
 		context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text(status), footerStatusCenter, height - 21, 0xffeeeeee);
+		var cursorLabel = getCursorPositionLabel();
+		if (!cursorLabel.isEmpty()) {
+			context.drawTextWithShadow(textRenderer, EditorLanguage.text(cursorLabel), width - 214, height - 21, 0xffbbbbbb);
+		}
 		context.drawTextWithShadow(textRenderer, EditorLanguage.text(getZoomLabel()), width - 102, height - 21, 0xffbbbbbb);
 		super.render(context, mouseX, mouseY, delta);
 		if (!EditorOverlayNavigation.isRenderingBehind()) {
@@ -580,8 +653,18 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	public void renderCanvas(DrawContext context, int mouseX, int mouseY) {
-		context.enableScissor(SIDEBAR_WIDTH, CANVAS_TOP, width, Math.max(CANVAS_TOP, height - CANVAS_BOTTOM));
-		context.fill(SIDEBAR_WIDTH, CANVAS_TOP, width, height - CANVAS_BOTTOM, 0xff000000);
+		cursorMouseX = mouseX;
+		cursorMouseY = mouseY;
+		cursorOverCanvas = inCanvas(mouseX, mouseY);
+		var clipLeft = (int) Math.floor(canvasViewportLeft);
+		var clipTop = (int) Math.floor(canvasViewportTop);
+		var clipRight = (int) Math.ceil(canvasViewportRight);
+		var clipBottom = (int) Math.ceil(canvasViewportBottom);
+		context.enableScissor((int) Math.floor(canvasViewportLeft * canvasRenderScaleX),
+				(int) Math.floor(canvasViewportTop * canvasRenderScaleY),
+				(int) Math.ceil(canvasViewportRight * canvasRenderScaleX),
+				(int) Math.ceil(canvasViewportBottom * canvasRenderScaleY));
+		context.fill(clipLeft, clipTop, clipRight, clipBottom, 0xff000000);
 		var matrices = context.getMatrices();
 		matrices.push();
 		matrices.translate(canvasCenterX() + panX, canvasCenterY() + panY, 0.0);
@@ -663,7 +746,9 @@ public final class SkillsEditorScreen extends Screen {
 			var lines = new java.util.ArrayList<Text>();
 			lines.add(EditorLanguage.text(title));
 			if (!description.isBlank()) {
-				lines.add(EditorLanguage.text(description).formatted(net.minecraft.util.Formatting.GRAY));
+				for (var descriptionLine : description.split("\\R", -1)) {
+					lines.add(EditorLanguage.text(descriptionLine).formatted(net.minecraft.util.Formatting.GRAY));
+				}
 			}
 			if (client != null && client.options.advancedItemTooltips) {
 				lines.add(EditorLanguage.text(hoveredSkill).formatted(net.minecraft.util.Formatting.DARK_GRAY));
@@ -682,15 +767,19 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	private double canvasCenterY() {
-		return (CANVAS_TOP + height - CANVAS_BOTTOM) / 2.0;
+		return (canvasViewportTop + canvasViewportBottom) / 2.0;
 	}
 
 	private double canvasCenterX() {
-		return (SIDEBAR_WIDTH + width) / 2.0;
+		return (canvasViewportLeft + canvasViewportRight) / 2.0;
 	}
 
 	private int canvasWidth() {
-		return Math.max(1, width - SIDEBAR_WIDTH);
+		return Math.max(1, (int) Math.ceil(canvasViewportRight - canvasViewportLeft));
+	}
+
+	private int canvasHeight() {
+		return Math.max(1, (int) Math.ceil(canvasViewportBottom - canvasViewportTop));
 	}
 
 	private void drawSkillSidebar(DrawContext context, int mouseX, int mouseY) {
@@ -800,7 +889,8 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	private boolean inCanvas(double mouseX, double mouseY) {
-		return mouseX >= SIDEBAR_WIDTH && mouseY >= CANVAS_TOP && mouseY < height - CANVAS_BOTTOM;
+		return mouseX >= canvasViewportLeft && mouseY >= canvasViewportTop
+				&& mouseX < canvasViewportRight && mouseY < canvasViewportBottom;
 	}
 
 	private void drawBackground(DrawContext context) {
@@ -816,9 +906,9 @@ public final class SkillsEditorScreen extends Screen {
 		var textureHeight = Math.max(1, document.getCategoryBackgroundHeight());
 		var position = custom ? document.getCategoryBackgroundPosition() : "tile";
 		var viewWidth = Math.max(1, (int) Math.ceil(canvasWidth() / scale));
-		var viewHeight = Math.max(1, (int) Math.ceil((height - CANVAS_TOP - CANVAS_BOTTOM) / scale));
-		var left = (SIDEBAR_WIDTH - canvasCenterX() - panX) / scale;
-		var top = (CANVAS_TOP - canvasCenterY() - panY) / scale;
+		var viewHeight = Math.max(1, (int) Math.ceil(canvasHeight() / scale));
+		var left = (canvasViewportLeft - canvasCenterX() - panX) / scale;
+		var top = (canvasViewportTop - canvasCenterY() - panY) / scale;
 		var x = (int) Math.floor(left);
 		var y = (int) Math.floor(top);
 		int drawX = x;
@@ -831,7 +921,7 @@ public final class SkillsEditorScreen extends Screen {
 			drawX = Math.floorDiv((int) Math.floor(left), textureWidth) * textureWidth;
 			drawY = Math.floorDiv((int) Math.floor(top), textureHeight) * textureHeight;
 			drawWidth = Math.max(textureWidth, (int) Math.ceil((left + canvasWidth() / scale - drawX) / textureWidth) * textureWidth);
-			drawHeight = Math.max(textureHeight, (int) Math.ceil((top + (height - CANVAS_TOP - CANVAS_BOTTOM) / scale - drawY) / textureHeight) * textureHeight);
+			drawHeight = Math.max(textureHeight, (int) Math.ceil((top + canvasHeight() / scale - drawY) / textureHeight) * textureHeight);
 		} else {
 			switch (position) {
 				case "fill" -> position = viewWidth * textureHeight > textureWidth * viewHeight ? "fill_width" : "fill_height";
@@ -899,8 +989,8 @@ public final class SkillsEditorScreen extends Screen {
 			var size = definitionSize(skillId);
 			var screen = toScreen(pointX, pointY);
 			var hitSize = Math.round(13f * size * (float) scale);
-			var hovered = mouseX >= SIDEBAR_WIDTH && Math.abs(mouseX - screen[0]) < hitSize && Math.abs(mouseY - screen[1]) < hitSize
-					&& mouseY >= CANVAS_TOP && mouseY < height - CANVAS_BOTTOM;
+			var hovered = inCanvas(mouseX, mouseY) && Math.abs(mouseX - screen[0]) < hitSize
+					&& Math.abs(mouseY - screen[1]) < hitSize;
 			if (hovered) {
 				hoveredSkill = skillId;
 			}
@@ -910,8 +1000,8 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	private void updateSelectionBox(double mouseX, double mouseY) {
-		selectionCurrentX = clamp(mouseX, SIDEBAR_WIDTH, width);
-		selectionCurrentY = clamp(mouseY, CANVAS_TOP, height - CANVAS_BOTTOM);
+		selectionCurrentX = clamp(mouseX, canvasViewportLeft, canvasViewportRight);
+		selectionCurrentY = clamp(mouseY, canvasViewportTop, canvasViewportBottom);
 		if (Math.hypot(selectionCurrentX - selectionStartX, selectionCurrentY - selectionStartY) >= 4.0) {
 			selectionDragMoved = true;
 		}
@@ -924,6 +1014,7 @@ public final class SkillsEditorScreen extends Screen {
 		var top = Math.min(selectionStartY, selectionCurrentY);
 		var bottom = Math.max(selectionStartY, selectionCurrentY);
 		selectedSkills.clear();
+		selectedSkills.addAll(selectionBaseSkills);
 		for (var skillId : document.getSkillIds()) {
 			var point = toScreen(document.getSkillX(skillId), document.getSkillY(skillId));
 			if (point[0] >= left && point[0] <= right && point[1] >= top && point[1] <= bottom) {
@@ -1101,7 +1192,7 @@ public final class SkillsEditorScreen extends Screen {
 		if (super.mouseClicked(mouseX, mouseY, button)) {
 			return true;
 		}
-		if (mouseX < SIDEBAR_WIDTH && mouseY >= CANVAS_TOP && mouseY < height - CANVAS_BOTTOM) {
+		if (mouseX < SIDEBAR_WIDTH && mouseY >= canvasViewportTop && mouseY < canvasViewportBottom) {
 			var rowIndex = paletteRowAt(mouseY);
 			if (rowIndex < 0) {
 				return true;
@@ -1139,7 +1230,7 @@ public final class SkillsEditorScreen extends Screen {
 			}
 			return true;
 		}
-		if (mouseY < CANVAS_TOP || mouseY >= height - CANVAS_BOTTOM || mouseX < SIDEBAR_WIDTH) {
+		if (!inCanvas(mouseX, mouseY)) {
 			return false;
 		}
 		var skillId = skillAt(mouseX, mouseY);
@@ -1158,13 +1249,15 @@ public final class SkillsEditorScreen extends Screen {
 				return true;
 			}
 			if (skillId == null && Screen.hasShiftDown()) {
-				selectedSkills.clear();
+				selectionBaseSkills.clear();
+				selectionBaseSkills.addAll(selectedSkills);
 				groupDragStartPositions.clear();
 				draggingSkill = null;
 				draggingSelectedGroup = false;
 				draggingCanvas = false;
 				selectingSkills = true;
 				selectionDragMoved = false;
+				selectionAdditive = true;
 				selectionStartX = selectionCurrentX = mouseX;
 				selectionStartY = selectionCurrentY = mouseY;
 				status = "拖动鼠标框选技能实例";
@@ -1172,7 +1265,23 @@ public final class SkillsEditorScreen extends Screen {
 			}
 			if (skillId == null) {
 				selectedSkills.clear();
+				selectionBaseSkills.clear();
+				selectionAdditive = false;
+				var now = System.nanoTime();
+				if (lastBackgroundClickNanos != 0L
+						&& now - lastBackgroundClickNanos <= 500_000_000L
+						&& Math.hypot(mouseX - lastBackgroundClickX, mouseY - lastBackgroundClickY) <= 5.0) {
+					centerCanvasView();
+					lastBackgroundClickNanos = 0L;
+					draggingCanvas = false;
+					return true;
+				}
+				lastBackgroundClickNanos = now;
+				lastBackgroundClickX = mouseX;
+				lastBackgroundClickY = mouseY;
 				draggingCanvas = true;
+				canvasPanStartX = mouseX;
+				canvasPanStartY = mouseY;
 			} else {
 				draggingSkill = skillId;
 				var world = toWorld(mouseX, mouseY);
@@ -1232,10 +1341,14 @@ public final class SkillsEditorScreen extends Screen {
 			updateSelectionBox(mouseX, mouseY);
 			selectingSkills = false;
 			if (!selectionDragMoved) {
-				selectedSkills.clear();
-				status = "已清除技能选择";
+				if (!selectionAdditive) {
+					selectedSkills.clear();
+					status = "已清除技能选择";
+				}
 			}
 			selectionDragMoved = false;
+			selectionAdditive = false;
+			selectionBaseSkills.clear();
 			return true;
 		}
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1) {
@@ -1283,6 +1396,9 @@ public final class SkillsEditorScreen extends Screen {
 			return true;
 		}
 		if (draggingCanvas) {
+			if (Math.hypot(mouseX - canvasPanStartX, mouseY - canvasPanStartY) >= 4.0) {
+				lastBackgroundClickNanos = 0L;
+			}
 			panX += mouseX - lastMouseX;
 			panY += mouseY - lastMouseY;
 			lastMouseX = mouseX;
