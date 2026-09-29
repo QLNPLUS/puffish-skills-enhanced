@@ -14,7 +14,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.function.Consumer;
 
 /** AUI chrome around the existing Minecraft-native skill graph renderer and editor actions. */
-public final class AuiSkillsEditorScreen extends ApricityScreen {
+public final class AuiSkillsEditorScreen extends ApricityScreen implements EditorHistoryContext {
 	private static final float AUI_DOCUMENT_Z = 400.0f;
 	private static final float THEME_FADE_Z = 950.0f;
 	private static final long THEME_FADE_DURATION_MS = 160L;
@@ -171,11 +171,45 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 
 	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (EditorHistoryShortcuts.hasControlModifier(modifiers)
+				&& (keyCode == GLFW.GLFW_KEY_C || keyCode == GLFW.GLFW_KEY_V)) {
+			canvas.keyPressed(keyCode, scanCode, modifiers);
+			var page = getLinkedDocument();
+			if (page != null) {
+				populateDefinitionRows(page);
+				refreshLabels(page);
+			}
+			return true;
+		}
+		var historyCommand = EditorHistoryShortcuts.commandFor(keyCode, modifiers);
+		if (historyCommand != EditorHistoryShortcuts.Command.NONE) {
+			applyHistoryCommand(historyCommand);
+			return true;
+		}
 		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
 			requestBeforeLeaving(this::closeImmediately);
 			return true;
 		}
+		if (keyCode == GLFW.GLFW_KEY_DELETE || keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+			canvas.keyPressed(keyCode, scanCode, modifiers);
+			return true;
+		}
 		return super.keyPressed(keyCode, scanCode, modifiers);
+	}
+
+	@Override public EditorDocument historyDocument() { return document; }
+	@Override public SkillsEditorScreen historyCanvas() { return canvas; }
+	@Override public Screen historyRootScreen() { return this; }
+
+	@Override
+	public boolean applyHistoryCommand(EditorHistoryShortcuts.Command command) {
+		var changed = canvas.applyHistoryCommand(command);
+		var page = getLinkedDocument();
+		if (page != null) {
+			lastCanvasOverlayHtml = null;
+			populatePage(page);
+		}
+		return changed;
 	}
 
 	private void populatePage(Document page) {
@@ -251,6 +285,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen {
 	}
 
 	private void requestBeforeLeaving(Runnable continueAction) {
+		canvas.finishActiveCanvasGesture();
 		if (!canvas.hasUnsavedChanges()) {
 			continueAction.run();
 			return;

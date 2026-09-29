@@ -28,23 +28,24 @@ final class AuiSkillFrameScreen extends AuiEditorFormScreen {
 	}
 
 	@Override protected String title() { return "边框与状态纹理 · " + definitionId; }
-	@Override protected int panelWidth() { return 440; }
+	@Override protected int panelWidth() { return 900; }
 
 	@Override
 	protected void buildForm(Document page) {
 		var frame = editor.getFrameByDefinitionId(definitionId);
 		var data = data(frame);
-		var content = new StringBuilder();
+		var content = new StringBuilder("<div class=\"form-columns\"><div class=\"form-column\">");
 		content.append("<div class=\"button-row\">")
 				.append(button("toggle-type", "类型: " + (customFrame ? "自定义纹理" : "原版 advancement"), "", "frame-type"))
 				.append(button("cycle-frame", "原版边框: " + FRAME_NAMES[frameIndex], "", "frame-name"))
-				.append("</div><div class=\"section-title\">自定义状态纹理</div>")
+				.append("</div><div class=\"section-title\">常用状态纹理</div>")
 				.append(field("frame-available", "可用", stringAt(data, "available", ""), "namespace:textures/gui/skill_available.png"))
 				.append(field("frame-affordable", "可购买", stringAt(data, "affordable", ""), "namespace:textures/gui/skill_affordable.png"))
+				.append("</div><div class=\"form-column\"><div class=\"section-title\">其他状态纹理</div>")
 				.append(field("frame-unlocked", "已解锁", stringAt(data, "unlocked", ""), "namespace:textures/gui/skill_unlocked.png"))
 				.append(field("frame-locked", "已锁定", stringAt(data, "locked", ""), "namespace:textures/gui/skill_locked.png"))
 				.append(field("frame-excluded", "已排斥", stringAt(data, "excluded", ""), "namespace:textures/gui/skill_excluded.png"))
-				.append("<p class=\"hint\">advancement 使用 task、goal 或 challenge 边框。纹理模式至少需要填写可用和已解锁纹理；其余状态可留空并沿用原版回退规则。</p>");
+				.append("<p class=\"hint\">advancement 使用 task、goal 或 challenge 边框。纹理模式至少需要填写可用和已解锁纹理；其余状态可留空并沿用原版回退规则。</p></div></div>");
 		setContent(page, content.toString());
 	}
 

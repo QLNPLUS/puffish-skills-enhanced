@@ -14,24 +14,27 @@ final class AuiEditorHelpScreen extends AuiEditorFormScreen {
 	}
 
 	@Override protected String title() { return "编辑器操作说明"; }
-	@Override protected int panelWidth() { return 440; }
+	@Override protected int panelWidth() { return 900; }
 	@Override protected String primaryActionLabel() { return "关闭"; }
 
 	@Override
 	protected void buildForm(Document page) {
-		setContent(page, "<div class=\"section-title\">画布操作</div>"
+		setContent(page, "<div class=\"form-columns\"><div class=\"form-column\"><div class=\"section-title\">画布操作</div>"
 				+ "<p class=\"hint\">从技能库拖动技能到画布，可创建该定义的实例。</p>"
 				+ "<p class=\"hint\">拖动画布空白处可平移；滚动鼠标滚轮可缩放。</p>"
 				+ "<p class=\"hint\">按住 Shift 并在画布空白处拖动，可框选多个实例；拖动选中实例可整体移动。</p>"
 				+ "<p class=\"hint\">已有选中实例时，按住 Shift 再框选会把新实例加入当前选择。</p>"
+				+ "<p class=\"hint\">按 Ctrl+C 复制选中实例，Ctrl+V 粘贴；仅复制选中实例之间的连线。</p>"
+				+ "<p class=\"hint\">框选实例后按 Delete 或 Backspace，可确认后批量删除实例及相关连线。</p>"
 				+ "<p class=\"hint\">右键技能节点可编辑实例；点击技能库条目的 … 可编辑技能定义。</p>"
+				+ "</div><div class=\"form-column\"><div class=\"section-title\">其他操作与保存</div>"
 				+ "<p class=\"hint\">开启连线模式后依次点击两个节点创建连线；右键连线可删除。</p>"
+				+ "<p class=\"hint\">Ctrl+Z 撤销上一步编辑；Ctrl+Y 或 Ctrl+Shift+Z 重做。</p>"
 				+ "<p class=\"hint\">双击画布空白处会将技能树居中到坐标 0,0，并重置为 100%。</p>"
 				+ "<p class=\"hint\">鼠标位于画布时，右下角显示坐标；顶部 + / - 调整并记住编辑器界面缩放，独立于游戏缩放。</p>"
 				+ "<p class=\"hint\">技能设置中的“浏览”可按名称或 ID 搜索物品和状态效果图标；经验设置提供击杀、钓鱼和合成预设。</p>"
 				+ "<p class=\"hint\">分类设置中的删除会从当前世界编辑器数据包配置中移除分类引用；相关文件会保留，便于恢复。</p>"
-				+ "<div class=\"section-title\">保存</div>"
-				+ "<p class=\"hint\">点击“保存并重载”后才会写入数据包并重载；关闭编辑器不会自动保存。</p>");
+				+ "<p class=\"hint\">点击“保存并重载”后才会写入数据包并重载；关闭编辑器不会自动保存。</p></div></div>");
 	}
 
 	@Override

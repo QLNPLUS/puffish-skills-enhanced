@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Detailed editor for built-in and add-on rewards in a skill definition. */
-public final class SkillRewardsScreen extends Screen {
+public final class SkillRewardsScreen extends Screen implements EditorHistoryContext {
 	private static final String[] TYPES = {
 			"puffish_skills:attribute",
 			"puffish_skills:command",
@@ -340,22 +340,32 @@ public final class SkillRewardsScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
-		if (!saveCurrent(false)) {
+		document.beginUndoableEdit();
+		try {
+			if (!saveCurrent(false)) {
+				return true;
+			}
+			var visibleRows = Math.max(1, Math.min(9, (height - 116) / 23));
+			var maxOffset = Math.max(0, document.getRewardsByDefinitionId(skillId).size() - visibleRows);
+			scrollOffset = Math.max(0, Math.min(maxOffset, scrollOffset - (int) Math.signum(amount)));
+			init();
 			return true;
+		} finally {
+			document.endUndoableEdit();
 		}
-		var visibleRows = Math.max(1, Math.min(9, (height - 116) / 23));
-		var maxOffset = Math.max(0, document.getRewardsByDefinitionId(skillId).size() - visibleRows);
-		scrollOffset = Math.max(0, Math.min(maxOffset, scrollOffset - (int) Math.signum(amount)));
-		init();
-		return true;
 	}
 
 	private void returnToParent() {
-		if (!saveCurrent()) {
-			return;
-		}
-		if (client != null) {
-			client.setScreen(parent);
+		document.beginUndoableEdit();
+		try {
+			if (!saveCurrent()) {
+				return;
+			}
+			if (client != null) {
+				client.setScreen(parent);
+			}
+		} finally {
+			document.endUndoableEdit();
 		}
 	}
 
@@ -391,8 +401,31 @@ public final class SkillRewardsScreen extends Screen {
 		return false;
 	}
 
+	private EditorHistoryContext parentHistoryContext() {
+		if (parent instanceof EditorHistoryContext context) return context;
+		throw new IllegalStateException("Rewards editor has no history context");
+	}
+
+	@Override public EditorDocument historyDocument() { return document; }
+	@Override public SkillsEditorScreen historyCanvas() { return parentHistoryContext().historyCanvas(); }
+	@Override public Screen historyRootScreen() { return parentHistoryContext().historyRootScreen(); }
+	@Override public boolean applyHistoryCommand(EditorHistoryShortcuts.Command command) {
+		return parentHistoryContext().applyHistoryCommand(command);
+	}
+
+	@Override
+	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		document.beginUndoableEdit();
+		try {
+			return super.mouseClicked(mouseX, mouseY, button);
+		} finally {
+			document.endUndoableEdit();
+		}
+	}
+
 	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (EditorHistoryShortcuts.handleKeyPress(this, keyCode, modifiers)) return true;
 		if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
 			returnToParent();
 			return true;

@@ -74,6 +74,10 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 
 	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		var historyContext = historyContext();
+		if (historyContext != null && EditorHistoryShortcuts.handleKeyPress(historyContext, keyCode, modifiers)) {
+			return true;
+		}
 		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
 			back();
 			return true;
@@ -88,6 +92,7 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	protected void handleInput(Element target, Document page) { }
 	protected abstract void back();
 	protected String primaryActionLabel() { return "保存"; }
+	protected String primaryActionClass() { return "primary"; }
 	protected String primaryAction() { return "save"; }
 	protected String secondaryActionLabel() { return null; }
 	protected String secondaryAction() { return ""; }
@@ -95,6 +100,14 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 
 	protected final void setOverlayParent(Screen overlayParent) {
 		this.overlayParent = overlayParent;
+	}
+
+	private EditorHistoryContext historyContext() {
+		var parent = overlayParent;
+		while (parent instanceof AuiEditorFormScreen form) {
+			parent = form.overlayParent;
+		}
+		return parent instanceof EditorHistoryContext context ? context : null;
 	}
 
 	protected final float documentZ() {
@@ -119,6 +132,7 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 		if (primaryAction != null) {
 			primaryAction.setTextContent(EditorLanguage.translate(primaryActionLabel()));
 			primaryAction.setAttribute("data-action", primaryAction());
+			primaryAction.setAttribute("class", primaryActionClass());
 		}
 		var secondaryAction = page.getElementById("form-secondary-action");
 		if (secondaryAction != null) {
@@ -134,7 +148,10 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 		}
 		var window = page.getElementById("form-window");
 		if (window != null) {
+			var viewport = page.getViewportSize();
 			window.setInlineStyleProperty("width", panelWidth() + "px");
+			window.setInlineStyleProperty("max-width", Math.max(80.0, viewport.width() - 16.0) + "px");
+			window.setInlineStyleProperty("max-height", Math.max(80.0, viewport.height() - 16.0) + "px");
 			window.setAttribute("class", panelWidth() >= 900 ? "wide-form" : "");
 		}
 		applyTheme(page);
@@ -225,7 +242,12 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	}
 
 	protected final String textArea(String id, String label, String value, String classes) {
-		return "<div class=\"field-row\"><label class=\"field-label\" for=\"" + escapeHtml(id)
+		return textArea(id, label, value, classes, "");
+	}
+
+	protected final String textArea(String id, String label, String value, String classes, String rowClasses) {
+		var rowClass = rowClasses.isBlank() ? "" : " " + escapeHtml(rowClasses);
+		return "<div class=\"field-row" + rowClass + "\"><label class=\"field-label\" for=\"" + escapeHtml(id)
 				+ "\">" + escapeHtml(label) + "</label><textarea class=\"field-area " + escapeHtml(classes)
 				+ "\" id=\"" + escapeHtml(id) + "\">" + escapeHtml(value) + "</textarea></div>";
 	}
@@ -259,7 +281,13 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 			return;
 		}
 		event.preventDefault();
-		handleAction(actionElement.getAttribute("data-action"), actionElement, getLinkedDocument());
+		var document = historyContext();
+		if (document != null) document.historyDocument().beginUndoableEdit();
+		try {
+			handleAction(actionElement.getAttribute("data-action"), actionElement, getLinkedDocument());
+		} finally {
+			if (document != null) document.historyDocument().endUndoableEdit();
+		}
 	}
 
 	private void onInput(Event event) {

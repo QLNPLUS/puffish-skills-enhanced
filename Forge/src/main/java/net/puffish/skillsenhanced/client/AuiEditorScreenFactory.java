@@ -27,4 +27,8 @@ public final class AuiEditorScreenFactory {
 	public static Screen help(SkillsEditorScreen canvas, Screen returnScreen) {
 		return new AuiEditorHelpScreen(returnScreen);
 	}
+
+	public static Screen deleteSelectionConfirm(SkillsEditorScreen canvas, Screen returnScreen) {
+		return new AuiSkillSelectionDeleteConfirmScreen(canvas, returnScreen);
+	}
 }

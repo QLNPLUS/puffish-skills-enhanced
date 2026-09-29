@@ -33,7 +33,7 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 	}
 
 	@Override protected String title() { return nodeMode ? "技能设置 · " + skillId : "技能定义 · " + definitionId; }
-	@Override protected int panelWidth() { return nodeMode && instanceTab ? 640 : 1200; }
+	@Override protected int panelWidth() { return nodeMode && instanceTab ? 600 : 1080; }
 
 	@Override
 	protected void buildForm(Document page) {
@@ -55,11 +55,12 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 					.append(button("delete", deleteArmed ? "再次确认删除" : "删除实例", "danger", "delete-skill"))
 					.append("</div><p class=\"hint\">实例 ID 在技能树中唯一；复制会创建共用同一技能定义的新节点。</p>");
 		} else {
-			content.append("<div class=\"section-title\">技能定义 · 标题、图标、门槛、奖励和边框</div>")
+			content.append("<div class=\"form-columns compact-properties-form\"><div class=\"form-column\"><div class=\"section-title\">技能定义 · 标题和图标</div>")
 					.append(field("definition-id", "定义 ID", definitionId))
 					.append(field("definition-title", "标题", editor.getDefinitionStringById(definitionId, "title", definitionId)))
 					.append(textArea("definition-description", "说明", editor.getDefinitionStringById(definitionId, "description", ""), ""))
 					.append(iconField())
+					.append("</div><div class=\"form-column\"><div class=\"section-title\">尺寸与解锁门槛</div>")
 					.append(field("definition-size", "size", Float.toString(editor.getDefinitionFloatById(definitionId, "size", 1f))))
 					.append(field("definition-cost", "花费点数", Integer.toString(editor.getDefinitionIntById(definitionId, "cost", 1))))
 					.append(field("definition-required-skills", "所需技能", Integer.toString(editor.getDefinitionIntById(definitionId, "required_skills", 1))))
@@ -71,7 +72,7 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 					.append(button("open-rewards", "奖励编辑… (" + editor.getRewardsByDefinitionId(definitionId).size() + ")", "", ""))
 					.append(button("delete-definition", deleteDefinitionArmed ? "再次确认删除定义和引用实例"
 							: "删除定义及引用实例 (" + editor.getDefinitionUseCount(definitionId) + ")", "danger", "delete-definition"))
-					.append("</div><p class=\"hint\">定义 ID 在本分类中唯一；同一个定义可被多个技能实例引用。删除定义会同时删除引用它的实例和连线。</p>");
+					.append("</div><p class=\"hint\">定义 ID 在本分类中唯一；同一个定义可被多个技能实例引用。删除定义会同时删除引用它的实例和连线。</p></div></div>");
 		}
 		setContent(page, content.toString());
 	}

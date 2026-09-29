@@ -6,7 +6,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.List;
 
 /**
@@ -16,6 +18,11 @@ import java.util.List;
  * unknown to this editor version survive a load-edit-save round trip.
  */
 public final class EditorDocument {
+	private static final int MAX_HISTORY_STEPS = 80;
+	private final Deque<String> undoHistory = new ArrayDeque<>();
+	private final Deque<String> redoHistory = new ArrayDeque<>();
+	private int undoableEditDepth;
+	private String undoableEditStart;
 	private final String namespace;
 	private final String categoryId;
 	private final JsonObject category;
@@ -122,6 +129,70 @@ public final class EditorDocument {
 		root.add("optional", optionalFiles);
 		root.addProperty("draft", draft);
 		return root.toString();
+	}
+
+	/** Starts a possibly nested document edit. The outer edit becomes one undo step. */
+	public void beginUndoableEdit() {
+		if (undoableEditDepth++ == 0) {
+			undoableEditStart = toJson();
+		}
+	}
+
+	/** Completes a document edit, recording it only when editable data changed. */
+	public void endUndoableEdit() {
+		if (undoableEditDepth <= 0) {
+			throw new IllegalStateException("No undoable edit is active");
+		}
+		if (--undoableEditDepth != 0) {
+			return;
+		}
+
+		var before = undoableEditStart;
+		undoableEditStart = null;
+		var after = toJson();
+		if (!before.equals(after)) {
+			pushHistory(undoHistory, before);
+			redoHistory.clear();
+		}
+	}
+
+	public boolean canUndo() {
+		return !undoHistory.isEmpty() && undoableEditDepth == 0;
+	}
+
+	public boolean canRedo() {
+		return !redoHistory.isEmpty() && undoableEditDepth == 0;
+	}
+
+	public boolean undo() {
+		if (!canUndo()) {
+			return false;
+		}
+		pushHistory(redoHistory, toJson());
+		restoreEditableData(fromJson(undoHistory.removeLast()));
+		return true;
+	}
+
+	public boolean redo() {
+		if (!canRedo()) {
+			return false;
+		}
+		pushHistory(undoHistory, toJson());
+		restoreEditableData(fromJson(redoHistory.removeLast()));
+		return true;
+	}
+
+	public void clearUndoHistory() {
+		undoHistory.clear();
+		redoHistory.clear();
+		undoableEditStart = undoableEditDepth == 0 ? null : toJson();
+	}
+
+	private static void pushHistory(Deque<String> history, String snapshot) {
+		history.addLast(snapshot);
+		while (history.size() > MAX_HISTORY_STEPS) {
+			history.removeFirst();
+		}
 	}
 
 	/** Restores editable data from a prior document snapshot while retaining this document's identity. */
@@ -344,6 +415,21 @@ public final class EditorDocument {
 		return id;
 	}
 
+	/** Restores a copied skill definition when its original was removed after copying. */
+	public String addDefinitionFromSnapshot(String requestedId, JsonObject definitionSnapshot) {
+		if (definitionSnapshot == null) {
+			return null;
+		}
+		var id = normalizeNewId(requestedId);
+		var suffix = 2;
+		var baseId = id;
+		while (definitions.has(id) || skills.has(id)) {
+			id = baseId + "_" + suffix++;
+		}
+		definitions.add(id, definitionSnapshot.deepCopy());
+		return id;
+	}
+
 	public String addSkill(String requestedId, String title, int x, int y) {
 		var id = normalizeNewId(requestedId);
 		var suffix = 2;
@@ -394,12 +480,20 @@ public final class EditorDocument {
 		if (source == null) {
 			return null;
 		}
-		var definitionId = getSkillDefinitionId(sourceId);
+		return duplicateSkillFromSnapshot(sourceId, source, x, y);
+	}
+
+	/** Duplicates a previously copied instance snapshot while reusing its current shared definition. */
+	public String duplicateSkillFromSnapshot(String sourceId, JsonObject sourceSnapshot, int x, int y) {
+		if (sourceSnapshot == null) {
+			return null;
+		}
+		var definitionId = stringAt(sourceSnapshot, "definition", sourceId);
 		if (!definitions.has(definitionId)) {
 			return null;
 		}
 		var newId = uniqueSkillId(sourceId + "_copy");
-		var copy = source.deepCopy();
+		var copy = sourceSnapshot.deepCopy();
 		copy.addProperty("x", x);
 		copy.addProperty("y", y);
 		copy.addProperty("definition", definitionId);

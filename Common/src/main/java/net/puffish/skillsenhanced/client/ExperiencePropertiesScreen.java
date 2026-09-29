@@ -11,7 +11,7 @@ import net.minecraft.text.Text;
 import net.puffish.skillsenhanced.editor.EditorDocument;
 
 /** Edits the optional experience.json configuration for a category. */
-public final class ExperiencePropertiesScreen extends Screen {
+public final class ExperiencePropertiesScreen extends Screen implements EditorHistoryContext {
 	private final EditorDocument document;
 	private final Screen returnScreen;
 	private TextFieldWidget levelLimitField;
@@ -134,6 +134,28 @@ public final class ExperiencePropertiesScreen extends Screen {
 		if (client != null) client.setScreen(returnScreen);
 	}
 
+	private EditorHistoryContext parentHistoryContext() {
+		if (returnScreen instanceof EditorHistoryContext context) return context;
+		throw new IllegalStateException("Experience editor has no history context");
+	}
+
+	@Override public EditorDocument historyDocument() { return document; }
+	@Override public SkillsEditorScreen historyCanvas() { return parentHistoryContext().historyCanvas(); }
+	@Override public Screen historyRootScreen() { return parentHistoryContext().historyRootScreen(); }
+	@Override public boolean applyHistoryCommand(EditorHistoryShortcuts.Command command) {
+		return parentHistoryContext().applyHistoryCommand(command);
+	}
+
+	@Override
+	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		document.beginUndoableEdit();
+		try {
+			return super.mouseClicked(mouseX, mouseY, button);
+		} finally {
+			document.endUndoableEdit();
+		}
+	}
+
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
 		EditorOverlayNavigation.renderBehind(returnScreen, context, mouseX, mouseY, delta, width, height);
@@ -192,6 +214,7 @@ public final class ExperiencePropertiesScreen extends Screen {
 
 	@Override public boolean shouldPause() { return false; }
 	@Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (EditorHistoryShortcuts.handleKeyPress(this, keyCode, modifiers)) return true;
 		if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) { returnToParent(); return true; }
 		return super.keyPressed(keyCode, scanCode, modifiers);
 	}

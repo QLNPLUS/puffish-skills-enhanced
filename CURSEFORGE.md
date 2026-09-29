@@ -10,14 +10,14 @@ An in-game visual skill tree editor add-on for Pufferfish's Skills. Create and e
 - Edit skill definitions, rewards, frames, icons, costs, requirements, and descriptions.
 - Place skill instances on the canvas, adjust decimal coordinates, connect nodes, and move groups of selected skills together.
 - Edit category backgrounds and experience settings, then save the result to the current world data pack.
-- Use the optional ApricityUI integration for the redesigned interface. Without ApricityUI, the editor uses its built-in Minecraft layout.
+- Uses ApricityUI for the redesigned interface; ApricityUI is required on clients.
 
 ## Requirements
 
 - Minecraft 1.20.1
 - Minecraft Forge 47 or newer for Minecraft 1.20.1
 - Pufferfish's Skills 0.18.3 or newer
-- ApricityUI 1.2.0 or newer is optional
+- ApricityUI 1.2.0 or newer is required on clients
 
 ## Opening the editor
 
@@ -39,4 +39,4 @@ The editor writes categories to the current world's `datapacks/puffish_skills_en
 
 ## Compatibility notes
 
-This is an add-on for Pufferfish's Skills. It does not include or replace Pufferfish's Skills. ApricityUI changes the editor presentation only; the same editor remains available without it.
+This is an add-on for Pufferfish's Skills. It does not include or replace Pufferfish's Skills. ApricityUI provides the editor interface and is required on clients.

@@ -7,7 +7,6 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 
@@ -19,7 +18,6 @@ import java.util.function.Consumer;
 
 /** Searchable item and status-effect icon picker for skill and category icons. */
 final class AuiIconBrowserScreen extends AuiEditorFormScreen {
-	private static final int RESULTS_PER_BATCH = 80;
 	private static final int GRID_ROW_PITCH = 38;
 	private static volatile List<IconEntry> itemCatalog;
 	private static volatile List<IconEntry> effectCatalog;
@@ -30,7 +28,9 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 	private String type;
 	private String query = "";
 	private List<IconEntry> matches = List.of();
-	private int shownResultCount;
+	private int renderedFirstRow = -1;
+	private int renderedLastRow = -1;
+	private int renderedColumns = -1;
 
 	AuiIconBrowserScreen(Screen parent, String initialType, Consumer<IconChoice> onSelected) {
 		this.parent = parent;
@@ -45,6 +45,11 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+		var page = getLinkedDocument();
+		var results = page == null ? null : page.getElementById("icon-results");
+		if (results != null) {
+			renderVisibleResults(page, results, false);
+		}
 		super.render(context, mouseX, mouseY, delta);
 		renderIconPreviews(context);
 	}
@@ -61,7 +66,7 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 		setContent(page, content.toString());
 		var results = element(page, "icon-results");
 		if (results != null) {
-			results.addEventListener("scroll", event -> appendWhenNearEnd(page, results));
+			results.addEventListener("scroll", event -> renderVisibleResults(page, results, false));
 			resetResults(page, results);
 		}
 	}
@@ -110,7 +115,9 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 				.filter(entry -> needle.isEmpty() || entry.matches(needle))
 				.toList();
 		previews.clear();
-		shownResultCount = 0;
+		renderedFirstRow = -1;
+		renderedLastRow = -1;
+		renderedColumns = -1;
 		results.setInnerHTML("");
 		results.setScrollTop(0);
 		if (matches.isEmpty()) {
@@ -119,58 +126,85 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 			empty.setTextContent(EditorLanguage.translate("没有匹配的图标。"));
 			results.appendChild(empty);
 		} else {
-			appendNextBatch(page, results);
+			var spacer = page.createElement("div");
+			spacer.setAttribute("id", "icon-results-spacer");
+			spacer.setAttribute("class", "icon-results-spacer");
+			results.appendChild(spacer);
+			renderVisibleResults(page, results, true);
 		}
 		setResultCount(page);
 	}
 
-	private void appendWhenNearEnd(Document page, Element results) {
-		if (element(page, "icon-results") != results || shownResultCount >= matches.size()) return;
+	private void renderVisibleResults(Document page, Element results, boolean force) {
+		if (element(page, "icon-results") != results || matches.isEmpty()) return;
+		var spacer = element(page, "icon-results-spacer");
+		if (spacer == null) return;
 		var bounds = results.getBoundingClientRect();
+		var columns = Math.max(1, (int) Math.floor(((bounds.right - bounds.left) - 12.0) / 154.0));
+		var totalRows = (matches.size() + columns - 1) / columns;
 		var visibleHeight = Math.max(0.0, bounds.bottom - bounds.top);
-		if (results.getScrollTop() + visibleHeight >= results.scrollHeight - GRID_ROW_PITCH * 2.0) {
-			appendNextBatch(page, results);
-		}
-	}
+		var firstRow = Math.max(0, (int) Math.floor(results.getScrollTop() / GRID_ROW_PITCH) - 1);
+		var lastRow = Math.min(totalRows,
+				(int) Math.ceil((results.getScrollTop() + visibleHeight) / GRID_ROW_PITCH) + 1);
+		if (!force && firstRow == renderedFirstRow && lastRow == renderedLastRow && columns == renderedColumns) return;
 
-	private void appendNextBatch(Document page, Element results) {
-		if (element(page, "icon-results") != results) return;
-		var end = Math.min(matches.size(), shownResultCount + RESULTS_PER_BATCH);
-		for (var index = shownResultCount; index < end; index++) {
-			var entry = matches.get(index);
-			var option = page.createElement("button");
-			option.setAttribute("type", "button");
-			option.setAttribute("class", "icon-option");
-			option.setAttribute("data-action", "select-icon");
-			option.setAttribute("data-icon", entry.id().toString());
-			option.setAttribute("data-icon-type", type);
+		spacer.setInlineStyleProperty("height", (totalRows * GRID_ROW_PITCH) + "px");
+		spacer.setInnerHTML("");
+		previews.clear();
+		for (var rowIndex = firstRow; rowIndex < lastRow; rowIndex++) {
+			var row = page.createElement("div");
+			row.setAttribute("class", "icon-result-row");
+			row.setInlineStyleProperty("top", (rowIndex * GRID_ROW_PITCH) + "px");
+			row.setInlineStyleProperty("grid-template-columns", "repeat(" + columns + ", minmax(0, 1fr))");
+			var rowStart = rowIndex * columns;
+			var rowEnd = Math.min(matches.size(), rowStart + columns);
+			for (var index = rowStart; index < rowEnd; index++) {
+				var entry = matches.get(index);
+				var option = page.createElement("button");
+				option.setAttribute("type", "button");
+				option.setAttribute("class", "icon-option");
+				option.setAttribute("data-action", "select-icon");
+				option.setAttribute("data-icon", entry.id().toString());
+				option.setAttribute("data-icon-type", type);
 
-			var preview = page.createElement("span");
-			preview.setAttribute("class", "icon-option-preview");
-			var labels = page.createElement("span");
-			labels.setAttribute("class", "icon-option-labels");
-			var name = page.createElement("span");
-			name.setAttribute("class", "icon-option-name");
-			name.setTextContent(EditorLanguage.translate(entry.name()));
-			var id = page.createElement("span");
-			id.setAttribute("class", "icon-option-id");
-			id.setTextContent(entry.id().toString());
-			labels.appendChild(name);
-			labels.appendChild(id);
-			option.appendChild(preview);
-			option.appendChild(labels);
-			results.appendChild(option);
-			previews.add(new IconPreview(preview, entry));
+				var preview = page.createElement("span");
+				preview.setAttribute("class", "icon-option-preview");
+				if (entry.item() != null) {
+					// Let ApricityUI render items through its native ItemNode path. Drawing items
+					// from a post-form overlay bypasses the document's item buffer and paint order.
+					var itemPreview = new com.sighs.apricityui.element.Item(page);
+					itemPreview.setAttribute("class", "icon-option-item");
+					itemPreview.setTextContent(entry.id().toString());
+					preview.appendChild(itemPreview);
+				} else {
+					previews.add(new IconPreview(preview, entry));
+				}
+				var labels = page.createElement("span");
+				labels.setAttribute("class", "icon-option-labels");
+				var name = page.createElement("span");
+				name.setAttribute("class", "icon-option-name");
+				name.setTextContent(EditorLanguage.translate(entry.name()));
+				var id = page.createElement("span");
+				id.setAttribute("class", "icon-option-id");
+				id.setTextContent(entry.id().toString());
+				labels.appendChild(name);
+				labels.appendChild(id);
+				option.appendChild(preview);
+				option.appendChild(labels);
+				row.appendChild(option);
+			}
+			spacer.appendChild(row);
 		}
-		shownResultCount = end;
+		renderedFirstRow = firstRow;
+		renderedLastRow = lastRow;
+		renderedColumns = columns;
 		setResultCount(page);
 	}
 
 	private void setResultCount(Document page) {
 		var countElement = element(page, "icon-result-count");
 		if (countElement == null) return;
-		var text = "显示 " + shownResultCount + " / " + matches.size() + " 个结果";
-		if (shownResultCount < matches.size()) text += "（滚动加载）";
+		var text = "共 " + matches.size() + " 个结果（仅渲染视口附近的图标）";
 		countElement.setTextContent(EditorLanguage.translate(text));
 	}
 
@@ -182,12 +216,6 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 		var clip = results.getBoundingClientRect();
 		var pageScaleX = Math.max(0.0001, page.getViewportScaleX());
 		var pageScaleY = Math.max(0.0001, page.getViewportScaleY());
-		var columns = Math.max(1, (int) Math.floor(((clip.right - clip.left) - 12.0) / 154.0));
-		var firstRow = Math.max(0, (int) Math.floor(results.getScrollTop() / GRID_ROW_PITCH) - 1);
-		var lastRow = (int) Math.ceil((results.getScrollTop() + clip.bottom - clip.top) / GRID_ROW_PITCH) + 1;
-		var start = Math.min(previews.size(), firstRow * columns);
-		var end = Math.min(previews.size(), Math.max(start, lastRow * columns));
-
 		var client = MinecraftClient.getInstance();
 		// Flush DOM widgets first, then submit item/effect sprites above the form at a higher Z.
 		context.draw();
@@ -196,8 +224,7 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 		matrices.push();
 		matrices.translate(0.0, 0.0, documentZ() + 12.0);
 		matrices.scale((float) pageScaleX, (float) pageScaleY, 1.0f);
-		for (int index = start; index < end; index++) {
-			var preview = previews.get(index);
+		for (var preview : previews) {
 			var bounds = preview.element().getBoundingClientRect();
 			if (bounds.bottom <= clip.top || bounds.top >= clip.bottom
 					|| bounds.right <= clip.left || bounds.left >= clip.right) continue;
@@ -207,8 +234,6 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 			if (entry.effect() != null) {
 				var sprite = client.getStatusEffectSpriteManager().getSprite(entry.effect());
 				context.drawSprite(x, y, 1, 16, 16, sprite);
-			} else if (entry.item() != null) {
-				context.drawItem(new ItemStack(entry.item()), x, y);
 			}
 		}
 		context.draw();

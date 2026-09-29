@@ -28,7 +28,7 @@ final class AuiExperiencePropertiesScreen extends AuiEditorFormScreen {
 	}
 
 	@Override protected String title() { return "经验设置 · " + editor.getNamespace() + ":" + editor.getCategoryId(); }
-	@Override protected int panelWidth() { return 660; }
+	@Override protected int panelWidth() { return 1050; }
 
 	@Override
 	protected void buildForm(Document page) {
@@ -39,7 +39,7 @@ final class AuiExperiencePropertiesScreen extends AuiEditorFormScreen {
 		var sources = config.has("sources") && config.get("sources").isJsonArray()
 				? config.getAsJsonArray("sources") : new JsonArray();
 		var sourceJson = PRETTY_JSON.create().toJson(sources);
-		var content = new StringBuilder();
+		var content = new StringBuilder("<div class=\"form-columns\"><div class=\"form-column\">");
 		content.append(field("experience-level-limit", "等级上限（留空不限）", integerString(config, "level_limit", "")))
 				.append("<div class=\"button-row\">")
 				.append(button("toggle-reset", "死亡时重置经验: " + yesNo(resetOnDeath), "", "reset-toggle"))
@@ -50,9 +50,10 @@ final class AuiExperiencePropertiesScreen extends AuiEditorFormScreen {
 				.append(presetButton("kill", "击杀生物 (+5)"))
 				.append(presetButton("fish", "钓鱼 (+5)"))
 				.append(presetButton("craft", "合成铁剑 (+5)"))
-				.append("</div>")
+				.append("</div></div><div class=\"form-column\"><div class=\"section-title\">经验来源</div><div class=\"experience-source-editor\">")
 				.append(textArea("experience-sources", "经验来源 JSON 数组", sourceJson, "code"))
-				.append("<p class=\"hint\">表达式可使用 level 变量。来源数组中的每项可填写来源 type、data 和 team_sharing；完整 JSON 可兼容其他模组添加的来源类型。</p>");
+				.append("</div><p class=\"hint\">来源数组支持 Pufferfish 原生格式和其他模组提供的来源类型。</p></div></div>")
+				.append("<p class=\"hint\">表达式可使用 level 变量。每级经验值模式使用逗号分隔的正整数。</p>");
 		if (editor.hasExchangeConfig()) {
 			content.append("<p class=\"hint\">检测到 exchange.json。Pufferfish 不允许经验与兑换配置同时启用；保存需要先移除该兑换配置。</p>");
 		}

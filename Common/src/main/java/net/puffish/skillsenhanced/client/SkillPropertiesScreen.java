@@ -9,7 +9,7 @@ import net.puffish.skillsenhanced.editor.EditorDocument;
 import org.lwjgl.glfw.GLFW;
 
 /** Edits a placed skill instance or a reusable skill definition from the library. */
-public final class SkillPropertiesScreen extends Screen {
+public final class SkillPropertiesScreen extends Screen implements EditorHistoryContext {
 	private enum Tab { INSTANCE, DEFINITION }
 
 	private final EditorDocument document;
@@ -287,8 +287,23 @@ public final class SkillPropertiesScreen extends Screen {
 		}
 	}
 
+	@Override public EditorDocument historyDocument() { return document; }
+	@Override public SkillsEditorScreen historyCanvas() { return parent; }
+	@Override public Screen historyRootScreen() { return returnScreen; }
+
+	@Override
+	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		document.beginUndoableEdit();
+		try {
+			return super.mouseClicked(mouseX, mouseY, button);
+		} finally {
+			document.endUndoableEdit();
+		}
+	}
+
 	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (EditorHistoryShortcuts.handleKeyPress(this, keyCode, modifiers)) return true;
 		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
 			returnToParent();
 			return true;

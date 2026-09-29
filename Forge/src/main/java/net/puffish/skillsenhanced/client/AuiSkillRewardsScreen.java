@@ -32,7 +32,7 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 	}
 
 	@Override protected String title() { return "奖励编辑 · " + definitionId; }
-	@Override protected int panelWidth() { return 610; }
+	@Override protected int panelWidth() { return 1100; }
 
 	@Override
 	protected void buildForm(Document page) {

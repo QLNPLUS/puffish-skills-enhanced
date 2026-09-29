@@ -6,7 +6,7 @@
 
 - Minecraft 1.20.1 / Forge 47.x / Java 17
 - 依赖 Pufferfish's Skills 0.18.3 或更高版本
-- 可选依赖 ApricityUI 1.2.0 或更高版本：安装后技能树主界面和分类、技能、边框、奖励表单使用 AUI；画布沿用 Minecraft 原生绘制以匹配 Pufferfish 样式。未安装时自动使用原版 Minecraft 界面
+- 必需客户端前置 ApricityUI 1.2.0 或更高版本：技能树主界面和分类、技能、边框、奖励表单使用 AUI；画布沿用 Minecraft 原生绘制以匹配 Pufferfish 样式
 - 管理员指令创建和打开分类
 - 画布使用 Pufferfish's Skills 风格的 advancement 边框、真实物品/效果/纹理图标、分类背景和带箭头连线
 - 画布支持预览锁定、可用、可购买、已解锁和排斥状态

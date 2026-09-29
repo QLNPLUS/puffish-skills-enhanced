@@ -31,20 +31,20 @@ final class AuiCategoryPropertiesScreen extends AuiEditorFormScreen {
 	}
 
 	@Override protected String title() { return "分类设置 · " + editor.getNamespace() + ":" + editor.getCategoryId(); }
-	@Override protected int panelWidth() { return 1200; }
+	@Override protected int panelWidth() { return 1120; }
 
 	@Override
 	protected void buildForm(Document page) {
-		var content = new StringBuilder();
+		var content = new StringBuilder("<div class=\"form-columns compact-properties-form category-form-columns\"><div class=\"form-column\">");
 		content.append(field("cat-title", "标题", editor.getCategoryString("title", editor.getCategoryId())));
-		content.append(textArea("cat-description", "说明", editor.getCategoryString("description", ""), ""));
+		content.append(textArea("cat-description", "说明", editor.getCategoryString("description", ""), "", "category-description-row"));
 		content.append("<div class=\"field-row icon-value-row\"><label class=\"field-label\" for=\"cat-icon\">分类图标值</label>")
 				.append("<input class=\"field-input\" id=\"cat-icon\" type=\"text\" value=\"")
 				.append(escapeHtml(editor.getCategoryIconValue())).append("\" placeholder=\"")
 				.append(iconType.equals("texture") ? "namespace:textures/gui/category_icon.png" : "")
 				.append("\"><button id=\"cat-icon-type\" type=\"button\" data-action=\"cycle-icon\">图标类型: ")
 				.append(escapeHtml(iconType)).append("</button><button type=\"button\" data-action=\"browse-icon\">浏览</button></div>")
-				.append("<div class=\"section-title\">背景</div>")
+				.append("</div><div class=\"form-column\"><div class=\"section-title\">背景</div>")
 				.append(field("cat-background", "背景纹理", editor.getCategoryBackgroundTexture("minecraft:textures/gui/advancements/backgrounds/stone.png"),
 						"namespace:textures/gui/category_background.png"))
 				.append(field("cat-bg-width", "自定义宽度", Integer.toString(editor.getCategoryBackgroundWidth())))
@@ -63,6 +63,7 @@ final class AuiCategoryPropertiesScreen extends AuiEditorFormScreen {
 				.append(editor.isDraft() ? "" : button("delete-category", deleteArmed ? "再次确认删除分类" : "删除当前分类", "danger", "delete-category"))
 				.append("</div><p class=\"hint\">纹理尺寸和起始点数使用非负整数；留空点数上限表示不限制。</p>");
 		if (!editor.isDraft()) content.append("<p class=\"hint\">删除会从当前世界编辑器数据包配置中移除分类引用；相关文件会保留，便于恢复。</p>");
+		content.append("</div></div>");
 		setContent(page, content.toString());
 	}
 

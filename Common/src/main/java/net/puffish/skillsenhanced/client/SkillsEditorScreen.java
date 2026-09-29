@@ -3,6 +3,7 @@ package net.puffish.skillsenhanced.client;
 import com.google.gson.JsonObject;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.ConfirmScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -24,7 +25,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** In-game node canvas for editing a Pufferfish's Skills category. */
-public final class SkillsEditorScreen extends Screen {
+public final class SkillsEditorScreen extends Screen implements EditorHistoryContext {
 	private static final Identifier WIDGETS_TEXTURE = Identifier.of("minecraft", "textures/gui/advancements/widgets.png");
 	private static final float DRAG_OVERLAY_Z = 800.0f;
 	private static final int SIDEBAR_WIDTH = 164;
@@ -47,6 +48,7 @@ public final class SkillsEditorScreen extends Screen {
 	private double panY;
 	private double scale = 1.0;
 	private String draggingSkill;
+	private boolean skillDragHistoryActive;
 	private boolean draggingSelectedGroup;
 	private final Map<String, int[]> groupDragStartPositions = new LinkedHashMap<>();
 	private double dragOffsetX;
@@ -61,6 +63,9 @@ public final class SkillsEditorScreen extends Screen {
 	private double selectionCurrentX;
 	private double selectionCurrentY;
 	private final Set<String> selectedSkills = new LinkedHashSet<>();
+	private List<ClipboardSkill> copiedSkills = List.of();
+	private List<EditorDocument.Connection> copiedConnections = List.of();
+	private int pasteSequence;
 	private double lastMouseX;
 	private double lastMouseY;
 	private double canvasPanStartX;
@@ -174,9 +179,14 @@ public final class SkillsEditorScreen extends Screen {
 
 	public void createSkill() {
 		var id = "skill_" + (document.getDefinitionIds().size() + 1);
-		var addedId = document.addDefinition(id, "新技能");
-		selectedPaletteDefinition = addedId;
-		status = "已创建技能定义 " + addedId + "；从左侧拖入画布可创建实例";
+		document.beginUndoableEdit();
+		try {
+			var addedId = document.addDefinition(id, "新技能");
+			selectedPaletteDefinition = addedId;
+			status = "已创建技能定义 " + addedId + "；从左侧拖入画布可创建实例";
+		} finally {
+			document.endUndoableEdit();
+		}
 	}
 
 	public void setStatus(String status) {
@@ -220,6 +230,106 @@ public final class SkillsEditorScreen extends Screen {
 		return EditorLanguage.translate(status);
 	}
 
+	public EditorDocument getEditorDocument() {
+		return document;
+	}
+
+	@Override public EditorDocument historyDocument() { return document; }
+	@Override public SkillsEditorScreen historyCanvas() { return this; }
+	@Override public Screen historyRootScreen() { return returnScreen == null ? this : returnScreen; }
+
+	/** Applies one history step and repairs transient canvas state after restoration. */
+	@Override
+	public boolean applyHistoryCommand(EditorHistoryShortcuts.Command command) {
+		endSkillDragHistory();
+		var changed = switch (command) {
+			case UNDO -> document.undo();
+			case REDO -> document.redo();
+			case NONE -> false;
+		};
+		if (command == EditorHistoryShortcuts.Command.NONE) {
+			return false;
+		}
+		if (changed) {
+			var skillIds = document.getSkillIds();
+			selectedSkills.retainAll(skillIds);
+			selectionBaseSkills.retainAll(skillIds);
+			groupDragStartPositions.keySet().retainAll(skillIds);
+			if (draggingSkill != null && !document.getSkills().has(draggingSkill)) draggingSkill = null;
+			if (firstConnectionSkill != null && !document.getSkills().has(firstConnectionSkill)) firstConnectionSkill = null;
+			if (selectedPaletteDefinition != null && !document.getDefinitions().has(selectedPaletteDefinition)) {
+				selectedPaletteDefinition = null;
+			}
+			status = command == EditorHistoryShortcuts.Command.UNDO ? "已撤销" : "已重做";
+		} else {
+			status = command == EditorHistoryShortcuts.Command.UNDO ? "没有可撤销的操作" : "没有可重做的操作";
+		}
+		return changed;
+	}
+
+	public int getSelectedSkillCount() {
+		return (int) selectedSkills.stream().filter(document.getSkills()::has).count();
+	}
+
+	public void deleteSelectedSkills() {
+		document.beginUndoableEdit();
+		try {
+			deleteSelectedSkillsInEdit();
+		} finally {
+			document.endUndoableEdit();
+		}
+	}
+
+	private void deleteSelectedSkillsInEdit() {
+		var selected = List.copyOf(selectedSkills);
+		var deleted = 0;
+		for (var skillId : selected) {
+			if (document.getSkills().has(skillId)) {
+				document.removeSkill(skillId);
+				deleted++;
+			}
+		}
+		selectedSkills.clear();
+		selectionBaseSkills.clear();
+		groupDragStartPositions.clear();
+		draggingSkill = null;
+		draggingSelectedGroup = false;
+		selectingSkills = false;
+		selectionDragMoved = false;
+		if (deleted == 0) {
+			status = "所选技能实例已不存在";
+			return;
+		}
+		status = "已删除 " + deleted + " 个选中技能实例及相关连线";
+	}
+
+	private void confirmDeleteSelectedSkills() {
+		endSkillDragHistory();
+		var selectedCount = getSelectedSkillCount();
+		if (selectedCount == 0) {
+			status = "请先框选一个或多个技能实例，再按 Delete 删除";
+			return;
+		}
+		var dialog = createExternalForm("deleteSelectionConfirm",
+				new Class<?>[]{SkillsEditorScreen.class, Screen.class}, this, returnScreen);
+		if (dialog != null) {
+			openScreen(dialog);
+			return;
+		}
+		if (client == null) {
+			return;
+		}
+		var message = "确认删除选中的 " + selectedCount + " 个技能实例及其连线？未被其他实例引用的定义也会一并移除。";
+		var confirmation = new ConfirmScreen(confirmed -> {
+			client.setScreen(returnScreen);
+			if (confirmed) {
+				deleteSelectedSkills();
+			}
+		}, EditorLanguage.text("删除技能实例"), EditorLanguage.text(message),
+				EditorLanguage.text("删除"), EditorLanguage.text("取消"));
+		openScreen(confirmation);
+	}
+
 	public boolean hasUnsavedChanges() {
 		return !savedSnapshot.equals(document.toJson());
 	}
@@ -241,7 +351,9 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	public void discardUnsavedChanges() {
+		endSkillDragHistory();
 		document.restoreEditableData(EditorDocument.fromJson(savedSnapshot));
+		document.clearUndoHistory();
 		selectedSkills.clear();
 		selectionBaseSkills.clear();
 		groupDragStartPositions.clear();
@@ -439,6 +551,7 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	public void requestBeforeLeaving(Runnable continueAction) {
+		endSkillDragHistory();
 		if (!hasUnsavedChanges()) {
 			continueAction.run();
 			return;
@@ -613,6 +726,7 @@ public final class SkillsEditorScreen extends Screen {
 	}
 
 	private void openScreen(Screen screen) {
+		endSkillDragHistory();
 		if (client != null) {
 			EditorOverlayNavigation.open(client, returnScreen, screen);
 		}
@@ -753,7 +867,16 @@ public final class SkillsEditorScreen extends Screen {
 			if (client != null && client.options.advancedItemTooltips) {
 				lines.add(EditorLanguage.text(hoveredSkill).formatted(net.minecraft.util.Formatting.DARK_GRAY));
 			}
-			context.drawTooltip(textRenderer, lines, mouseX, mouseY);
+			// AUI renders the canvas under a local zoom transform. Draw the tooltip in
+			// the unscaled screen coordinate space so Minecraft clamps it against the
+			// actual viewport instead of flipping it too early near the canvas bottom.
+			var scaleX = Math.max(0.0001, canvasRenderScaleX);
+			var scaleY = Math.max(0.0001, canvasRenderScaleY);
+			matrices.push();
+			matrices.scale((float) (1.0 / scaleX), (float) (1.0 / scaleY), 1.0f);
+			context.drawTooltip(textRenderer, lines,
+					(int) Math.round(mouseX * scaleX), (int) Math.round(mouseY * scaleY));
+			matrices.pop();
 		}
 		flushRenderBuffers(context);
 		matrices.pop();
@@ -1024,6 +1147,123 @@ public final class SkillsEditorScreen extends Screen {
 		status = "框选中 " + selectedSkills.size() + " 个技能实例；拖动其中任意节点可整体移动";
 	}
 
+	private void copySelectedSkills() {
+		var copies = new java.util.ArrayList<ClipboardSkill>();
+		var selectedIds = new LinkedHashSet<String>();
+		for (var skillId : document.getSkillIds()) {
+			if (!selectedSkills.contains(skillId)) {
+				continue;
+			}
+			var skill = document.getSkills().getAsJsonObject(skillId);
+			if (skill != null) {
+				var definitionId = document.getSkillDefinitionId(skillId);
+				var definition = document.getDefinitions().getAsJsonObject(definitionId);
+				copies.add(new ClipboardSkill(skillId, skill.deepCopy(), definitionId,
+						definition == null ? null : definition.deepCopy()));
+				selectedIds.add(skillId);
+			}
+		}
+		if (copies.isEmpty()) {
+			status = "请先点选或框选要复制的技能实例";
+			return;
+		}
+		copiedSkills = List.copyOf(copies);
+		copiedConnections = document.getConnections().stream()
+				.filter(connection -> selectedIds.contains(connection.a()) && selectedIds.contains(connection.b()))
+				.toList();
+		pasteSequence = 0;
+		status = "已复制 " + copiedSkills.size() + " 个技能实例";
+	}
+
+	private void pasteCopiedSkills() {
+		if (copiedSkills.isEmpty()) {
+			status = "剪贴板中没有技能实例；先选中技能并按 Ctrl+C";
+			return;
+		}
+
+		var available = new java.util.ArrayList<PreparedClipboardSkill>();
+		var minX = Integer.MAX_VALUE;
+		var minY = Integer.MAX_VALUE;
+		var maxX = Integer.MIN_VALUE;
+		var maxY = Integer.MIN_VALUE;
+		for (var copied : copiedSkills) {
+			var definitionId = document.getSkills().has(copied.sourceId())
+					? document.getSkillDefinitionId(copied.sourceId()) : copied.definitionId();
+			if (!document.getDefinitions().has(definitionId) && copied.definition() == null) {
+				continue;
+			}
+			available.add(new PreparedClipboardSkill(copied, definitionId));
+			var x = copied.data().has("x") ? copied.data().get("x").getAsInt() : 0;
+			var y = copied.data().has("y") ? copied.data().get("y").getAsInt() : 0;
+			minX = Math.min(minX, x);
+			minY = Math.min(minY, y);
+			maxX = Math.max(maxX, x);
+			maxY = Math.max(maxY, y);
+		}
+		if (available.isEmpty()) {
+			status = "无法粘贴：技能定义已不存在";
+			return;
+		}
+
+		var spread = 32 * pasteSequence;
+		var deltaX = spread;
+		var deltaY = spread;
+		if (cursorOverCanvas) {
+			var target = toWorld(cursorMouseX, cursorMouseY);
+			var centerX = (minX + maxX) / 2.0;
+			var centerY = (minY + maxY) / 2.0;
+			deltaX = snap(target[0]) + spread - (int) Math.round(centerX);
+			deltaY = snap(target[1]) + spread - (int) Math.round(centerY);
+		} else {
+			deltaX += 32;
+			deltaY += 32;
+		}
+
+		document.beginUndoableEdit();
+		try {
+			var idMap = new LinkedHashMap<String, String>();
+			var definitionMap = new LinkedHashMap<String, String>();
+			for (var prepared : available) {
+				var copied = prepared.skill();
+				var definitionId = definitionMap.get(prepared.definitionId());
+				if (definitionId == null) {
+					definitionId = document.getDefinitions().has(prepared.definitionId())
+							? prepared.definitionId()
+							: document.addDefinitionFromSnapshot(prepared.definitionId(), copied.definition());
+					if (definitionId != null) definitionMap.put(prepared.definitionId(), definitionId);
+				}
+				if (definitionId == null) continue;
+
+				var sourceX = copied.data().has("x") ? copied.data().get("x").getAsInt() : 0;
+				var sourceY = copied.data().has("y") ? copied.data().get("y").getAsInt() : 0;
+				var copiedData = copied.data().deepCopy();
+				copiedData.addProperty("definition", definitionId);
+				var newId = document.duplicateSkillFromSnapshot(copied.sourceId(), copiedData,
+						sourceX + deltaX, sourceY + deltaY);
+				if (newId != null) {
+					idMap.put(copied.sourceId(), newId);
+				}
+			}
+			var restoredConnections = 0;
+			for (var connection : copiedConnections) {
+				var a = idMap.get(connection.a());
+				var b = idMap.get(connection.b());
+				if (a != null && b != null) {
+					document.addConnection(a, b, connection.exclusive(), connection.bidirectional());
+					restoredConnections++;
+				}
+			}
+			selectedSkills.clear();
+			selectedSkills.addAll(idMap.values());
+			selectionBaseSkills.clear();
+			groupDragStartPositions.clear();
+			pasteSequence++;
+			status = "已粘贴 " + idMap.size() + " 个技能实例及 " + restoredConnections + " 条组内连线";
+		} finally {
+			document.endUndoableEdit();
+		}
+	}
+
 	private static double clamp(double value, double min, double max) {
 		return Math.max(min, Math.min(max, value));
 	}
@@ -1182,6 +1422,17 @@ public final class SkillsEditorScreen extends Screen {
 		return null;
 	}
 
+	private void endSkillDragHistory() {
+		if (skillDragHistoryActive) {
+			skillDragHistoryActive = false;
+			document.endUndoableEdit();
+		}
+	}
+
+	public void finishActiveCanvasGesture() {
+		endSkillDragHistory();
+	}
+
 	private float definitionSize(String skillId) {
 		var size = document.getDefinitionFloat(skillId, "size", 1f);
 		return Float.isFinite(size) && size >= 0 ? size : 1f;
@@ -1242,7 +1493,12 @@ public final class SkillsEditorScreen extends Screen {
 					firstConnectionSkill = skillId;
 					status = "已选 " + skillId + "；点击第二个技能完成连线";
 				} else {
-					document.addConnection(firstConnectionSkill, skillId, exclusiveConnection, bidirectional);
+					document.beginUndoableEdit();
+					try {
+						document.addConnection(firstConnectionSkill, skillId, exclusiveConnection, bidirectional);
+					} finally {
+						document.endUndoableEdit();
+					}
 					status = "已连接 " + firstConnectionSkill + " → " + skillId;
 					firstConnectionSkill = null;
 				}
@@ -1283,11 +1539,18 @@ public final class SkillsEditorScreen extends Screen {
 				canvasPanStartX = mouseX;
 				canvasPanStartY = mouseY;
 			} else {
+				if (!selectedSkills.contains(skillId)) {
+					selectedSkills.clear();
+					selectedSkills.add(skillId);
+				}
+				endSkillDragHistory();
+				document.beginUndoableEdit();
+				skillDragHistoryActive = true;
 				draggingSkill = skillId;
 				var world = toWorld(mouseX, mouseY);
 				dragOffsetX = world[0] - document.getSkillX(skillId);
 				dragOffsetY = world[1] - document.getSkillY(skillId);
-				draggingSelectedGroup = selectedSkills.contains(skillId);
+				draggingSelectedGroup = true;
 				groupDragStartPositions.clear();
 				if (draggingSelectedGroup) {
 					for (var selectedSkill : selectedSkills) {
@@ -1296,8 +1559,6 @@ public final class SkillsEditorScreen extends Screen {
 									new int[]{document.getSkillX(selectedSkill), document.getSkillY(selectedSkill)});
 						}
 					}
-				} else {
-					selectedSkills.clear();
 				}
 			}
 			lastMouseX = mouseX;
@@ -1307,7 +1568,14 @@ public final class SkillsEditorScreen extends Screen {
 		if (button == GLFW.GLFW_MOUSE_BUTTON_2) {
 			if (connectionMode && skillId == null) {
 				var world = toWorld(mouseX, mouseY);
-				if (document.removeConnectionAt((int) world[0], (int) world[1], 7)) {
+				document.beginUndoableEdit();
+				boolean removed;
+				try {
+					removed = document.removeConnectionAt((int) world[0], (int) world[1], 7);
+				} finally {
+					document.endUndoableEdit();
+				}
+				if (removed) {
 					status = "已删除所选连线";
 					return true;
 				}
@@ -1326,7 +1594,13 @@ public final class SkillsEditorScreen extends Screen {
 			var definitionId = draggingPaletteDefinition;
 			if (paletteDragMoved && inCanvas(mouseX, mouseY)) {
 				var world = toWorld(mouseX, mouseY);
-				var placedId = document.addSkillInstance(definitionId, snap(world[0]), snap(world[1]));
+				document.beginUndoableEdit();
+				String placedId;
+				try {
+					placedId = document.addSkillInstance(definitionId, snap(world[0]), snap(world[1]));
+				} finally {
+					document.endUndoableEdit();
+				}
 				status = placedId == null ? "无法放置技能：定义已不存在" : "已放置技能 " + placedId + "（共用定义 " + definitionId + "）";
 			}
 			if (paletteDragMoved) {
@@ -1356,6 +1630,7 @@ public final class SkillsEditorScreen extends Screen {
 			draggingSelectedGroup = false;
 			groupDragStartPositions.clear();
 			draggingCanvas = false;
+			endSkillDragHistory();
 		}
 		return super.mouseReleased(mouseX, mouseY, button);
 	}
@@ -1434,16 +1709,34 @@ public final class SkillsEditorScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (EditorHistoryShortcuts.hasControlModifier(modifiers)) {
+			if (keyCode == GLFW.GLFW_KEY_C) {
+				copySelectedSkills();
+				return true;
+			}
+			if (keyCode == GLFW.GLFW_KEY_V) {
+				pasteCopiedSkills();
+				return true;
+			}
+		}
+		var historyCommand = EditorHistoryShortcuts.commandFor(keyCode, modifiers);
+		if (historyCommand != EditorHistoryShortcuts.Command.NONE) {
+			applyHistoryCommand(historyCommand);
+			return true;
+		}
 		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
 			close();
 			return true;
 		}
-		if (keyCode == GLFW.GLFW_KEY_DELETE) {
-			status = "右键技能节点可打开属性菜单并删除技能";
+		if (keyCode == GLFW.GLFW_KEY_DELETE || keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+			confirmDeleteSelectedSkills();
 			return true;
 		}
 		return super.keyPressed(keyCode, scanCode, modifiers);
 	}
+
+	private record ClipboardSkill(String sourceId, JsonObject data, String definitionId, JsonObject definition) { }
+	private record PreparedClipboardSkill(ClipboardSkill skill, String definitionId) { }
 
 	private static Identifier identifier(String value) {
 		try {
