@@ -31,6 +31,8 @@ public final class EditorDocument {
 	private final JsonObject connections;
 	private final JsonObject optionalFiles;
 	private final boolean draft;
+	private List<String> cachedSkillIds;
+	private List<Connection> cachedConnections;
 
 	public EditorDocument(
 			String namespace,
@@ -199,6 +201,8 @@ public final class EditorDocument {
 	public void restoreEditableData(EditorDocument snapshot) {
 		replaceContents(category, snapshot.category);
 		replaceContents(definitions, snapshot.definitions);
+		cachedSkillIds = null;
+		cachedConnections = null;
 		replaceContents(skills, snapshot.skills);
 		replaceContents(connections, snapshot.connections);
 		replaceContents(optionalFiles, snapshot.optionalFiles);
@@ -278,9 +282,19 @@ public final class EditorDocument {
 	}
 
 	public List<String> getSkillIds() {
-		var ids = new ArrayList<>(skills.keySet());
-		ids.sort(Comparator.naturalOrder());
-		return ids;
+		return new ArrayList<>(getSkillIdsSnapshot());
+	}
+
+	/** Returns the immutable, sorted skill ID snapshot used by the editor render loop. */
+	public List<String> getSkillIdsSnapshot() {
+		var cached = cachedSkillIds;
+		if (cached == null) {
+			var ids = new ArrayList<>(skills.keySet());
+			ids.sort(Comparator.naturalOrder());
+			cached = List.copyOf(ids);
+			cachedSkillIds = cached;
+		}
+		return cached;
 	}
 
 	/** Returns each reusable skill definition once, including definitions not placed on the canvas yet. */
@@ -292,7 +306,7 @@ public final class EditorDocument {
 
 	public int getDefinitionUseCount(String definitionId) {
 		var count = 0;
-		for (var skillId : getSkillIds()) {
+		for (var skillId : getSkillIdsSnapshot()) {
 			if (getSkillDefinitionId(skillId).equals(definitionId)) {
 				count++;
 			}
@@ -456,6 +470,7 @@ public final class EditorDocument {
 		skill.addProperty("x", x);
 		skill.addProperty("y", y);
 		skill.addProperty("definition", id);
+		cachedSkillIds = null;
 		skills.add(id, skill);
 		return id;
 	}
@@ -470,6 +485,7 @@ public final class EditorDocument {
 		skill.addProperty("x", x);
 		skill.addProperty("y", y);
 		skill.addProperty("definition", definitionId);
+		cachedSkillIds = null;
 		skills.add(id, skill);
 		return id;
 	}
@@ -497,6 +513,7 @@ public final class EditorDocument {
 		copy.addProperty("x", x);
 		copy.addProperty("y", y);
 		copy.addProperty("definition", definitionId);
+		cachedSkillIds = null;
 		skills.add(newId, copy);
 		return newId;
 	}
@@ -523,10 +540,12 @@ public final class EditorDocument {
 		for (var entry : skills.entrySet()) {
 			renamedSkills.add(entry.getKey().equals(oldId) ? newId : entry.getKey(), entry.getValue());
 		}
+		cachedSkillIds = null;
 		skills.entrySet().clear();
 		for (var entry : renamedSkills.entrySet()) {
 			skills.add(entry.getKey(), entry.getValue());
 		}
+		cachedConnections = null;
 		rewriteConnectionReferences(oldId, newId);
 		return newId;
 	}
@@ -571,6 +590,8 @@ public final class EditorDocument {
 
 	public void removeSkill(String id) {
 		var definitionId = getSkillDefinitionId(id);
+		cachedSkillIds = null;
+		cachedConnections = null;
 		skills.remove(id);
 		var definitionStillUsed = skills.entrySet().stream().anyMatch(entry -> entry.getValue().isJsonObject()
 				&& entry.getValue().getAsJsonObject().has("definition")
@@ -1080,6 +1101,7 @@ public final class EditorDocument {
 		var pair = new JsonArray();
 		pair.add(a);
 		pair.add(b);
+		cachedConnections = null;
 		array.add(pair);
 	}
 
@@ -1105,6 +1127,7 @@ public final class EditorDocument {
 						continue;
 					}
 					if (distanceToSegment(mouseWorldX, mouseWorldY, getSkillX(a), getSkillY(a), getSkillX(b), getSkillY(b)) <= tolerance) {
+						cachedConnections = null;
 						array.remove(i);
 						return true;
 					}
@@ -1115,30 +1138,40 @@ public final class EditorDocument {
 	}
 
 	public List<Connection> getConnections() {
-		var result = new ArrayList<Connection>();
-		for (var groupName : List.of("normal", "exclusive")) {
-			var group = connections.getAsJsonObject(groupName);
-			if (group == null) {
-				continue;
-			}
-			for (var direction : List.of("bidirectional", "unidirectional")) {
-				var array = group.getAsJsonArray(direction);
-				if (array == null) {
+		return new ArrayList<>(getConnectionsSnapshot());
+	}
+
+	/** Returns the immutable connection snapshot used by the editor render loop. */
+	public List<Connection> getConnectionsSnapshot() {
+		var cached = cachedConnections;
+		if (cached == null) {
+			var result = new ArrayList<Connection>();
+			for (var groupName : List.of("normal", "exclusive")) {
+				var group = connections.getAsJsonObject(groupName);
+				if (group == null) {
 					continue;
 				}
-				for (var element : array) {
-					if (element.isJsonArray() && element.getAsJsonArray().size() == 2) {
-						result.add(new Connection(
-								element.getAsJsonArray().get(0).getAsString(),
-								element.getAsJsonArray().get(1).getAsString(),
-								groupName.equals("exclusive"),
-								direction.equals("bidirectional")
-						));
+				for (var direction : List.of("bidirectional", "unidirectional")) {
+					var array = group.getAsJsonArray(direction);
+					if (array == null) {
+						continue;
+					}
+					for (var element : array) {
+						if (element.isJsonArray() && element.getAsJsonArray().size() == 2) {
+							result.add(new Connection(
+									element.getAsJsonArray().get(0).getAsString(),
+									element.getAsJsonArray().get(1).getAsString(),
+									groupName.equals("exclusive"),
+									direction.equals("bidirectional")
+							));
+						}
 					}
 				}
 			}
+			cached = List.copyOf(result);
+			cachedConnections = cached;
 		}
-		return result;
+		return cached;
 	}
 
 	private boolean hasConnection(JsonObject group, String direction, String a, String b) {
@@ -1262,7 +1295,7 @@ public final class EditorDocument {
 				problems.add("技能 " + entry.getKey() + " 引用了不存在的定义");
 			}
 		}
-		for (var connection : getConnections()) {
+		for (var connection : getConnectionsSnapshot()) {
 			if (!skills.has(connection.a()) || !skills.has(connection.b())) {
 				problems.add("连线引用了不存在的技能：" + connection.a() + " → " + connection.b());
 			}

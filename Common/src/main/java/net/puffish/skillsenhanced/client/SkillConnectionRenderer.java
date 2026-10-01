@@ -7,37 +7,53 @@ import java.util.List;
 /** Draws skill connections with the same outlined line and centered arrow geometry as Pufferfish's Skills. */
 final class SkillConnectionRenderer {
 	private record Connection(float startX, float startY, float endX, float endY,
+			float arrowStartX, float arrowStartY, float arrowEndX, float arrowEndY, boolean arrowVisible,
 			boolean bidirectional, int fillColor, int strokeColor) { }
 
 	private final List<Connection> connections = new java.util.ArrayList<>();
 
-	void emitConnection(DrawContext context, float startX, float startY, float endX, float endY,
-			boolean bidirectional, int fillColor, int strokeColor) {
-		connections.add(new Connection(startX, startY, endX, endY, bidirectional, fillColor, strokeColor));
+	void clear() {
+		connections.clear();
 	}
 
-	void draw(DrawContext context) {
-		// Draw all outlines first, then their fills, so overlapping connectors keep
-		// the same crisp outline as the native skills screen.
-		for (var connection : connections) {
-			drawLine(context, connection.startX, connection.startY, connection.endX, connection.endY, 3, connection.strokeColor);
-			if (!connection.bidirectional) {
-				drawArrow(context, connection.startX, connection.startY, connection.endX, connection.endY, 8f, connection.strokeColor);
+	void emitConnection(DrawContext context, float startX, float startY, float endX, float endY,
+			float arrowStartX, float arrowStartY, float arrowEndX, float arrowEndY, boolean arrowVisible,
+			boolean bidirectional, int fillColor, int strokeColor) {
+		connections.add(new Connection(startX, startY, endX, endY, arrowStartX, arrowStartY, arrowEndX, arrowEndY,
+				arrowVisible, bidirectional, fillColor, strokeColor));
+	}
+
+	void draw(DrawContext context, float renderScale) {
+		try {
+			// Draw all outlines first, then their fills, so overlapping connectors keep
+			// the same crisp outline as the native skills screen.
+			for (var connection : connections) {
+				drawLine(context, connection.startX, connection.startY, connection.endX, connection.endY, 3,
+						connection.strokeColor, renderScale);
+				if (!connection.bidirectional && connection.arrowVisible) {
+					drawArrow(context, connection.arrowStartX, connection.arrowStartY,
+							connection.arrowEndX, connection.arrowEndY, 8f, connection.strokeColor);
+				}
 			}
-		}
-		for (var connection : connections) {
-			drawLine(context, connection.startX, connection.startY, connection.endX, connection.endY, 1, connection.fillColor);
-			if (!connection.bidirectional) {
-				drawArrow(context, connection.startX, connection.startY, connection.endX, connection.endY, 6f, connection.fillColor);
+			for (var connection : connections) {
+				drawLine(context, connection.startX, connection.startY, connection.endX, connection.endY, 1,
+						connection.fillColor, renderScale);
+				if (!connection.bidirectional && connection.arrowVisible) {
+					drawArrow(context, connection.arrowStartX, connection.arrowStartY,
+							connection.arrowEndX, connection.arrowEndY, 6f, connection.fillColor);
+				}
 			}
+		} finally {
+			connections.clear();
 		}
 	}
 
 	private void drawLine(DrawContext context, float startX, float startY, float endX, float endY,
-			int thickness, int color) {
+			int thickness, int color, float renderScale) {
 		var dx = endX - startX;
 		var dy = endY - startY;
-		var steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
+		var stepScale = Math.max(0.0001f, Math.min(1.0f, renderScale));
+		var steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * stepScale));
 		var radius = thickness / 2;
 		if (Math.hypot(dx, dy) < 0.0001f) {
 			return;

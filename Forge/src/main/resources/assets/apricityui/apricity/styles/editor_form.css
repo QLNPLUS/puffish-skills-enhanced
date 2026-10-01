@@ -232,12 +232,12 @@ button[disabled] { color: #7f888c; border-color: #454c50; background: #292e31; }
 	display: grid;
 	gap: 4px;
 }
-.icon-option { min-width: 0; display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: 4px; padding: 2px 3px; text-align: left; }
+.icon-option { width: 100%; min-width: 0; max-width: 100%; overflow: hidden; display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: 4px; padding: 2px 3px; text-align: left; }
 .icon-result-row > .icon-option { width: 100%; height: 34px; }
 .icon-option-preview { width: 18px; height: 18px; display: block; }
 .icon-option-item { width: 16px; height: 16px; display: block; }
-.icon-option-labels { min-width: 0; display: flex; flex-direction: column; }
-.icon-option-name, .icon-option-id { width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.icon-option-labels { width: 100%; min-width: 0; max-width: 100%; overflow: hidden; display: flex; flex-direction: column; }
+.icon-option-name, .icon-option-id { display: block; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .icon-option-id { color: var(--bedrock-muted); font-size: 8px; }
 
 .error {

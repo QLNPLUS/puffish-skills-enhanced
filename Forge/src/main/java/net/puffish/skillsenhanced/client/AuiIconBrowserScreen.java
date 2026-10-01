@@ -5,8 +5,11 @@ import com.sighs.apricityui.init.Element;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.texture.MissingSprite;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 
@@ -151,6 +154,9 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 		spacer.setInlineStyleProperty("height", (totalRows * GRID_ROW_PITCH) + "px");
 		spacer.setInnerHTML("");
 		previews.clear();
+		var availableGridWidth = Math.max(0.0, bounds.right - bounds.left - 12.0 - (columns - 1) * 4.0);
+		var cardWidth = availableGridWidth / columns;
+		var idTextWidth = Math.max(1, (int) Math.floor(cardWidth - 30.0));
 		for (var rowIndex = firstRow; rowIndex < lastRow; rowIndex++) {
 			var row = page.createElement("div");
 			row.setAttribute("class", "icon-result-row");
@@ -164,7 +170,7 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 				option.setAttribute("type", "button");
 				option.setAttribute("class", "icon-option");
 				option.setAttribute("data-action", "select-icon");
-				option.setAttribute("data-icon", entry.id().toString());
+				option.setAttribute("data-icon", entry.idText);
 				option.setAttribute("data-icon-type", type);
 
 				var preview = page.createElement("span");
@@ -174,7 +180,7 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 					// from a post-form overlay bypasses the document's item buffer and paint order.
 					var itemPreview = new com.sighs.apricityui.element.Item(page);
 					itemPreview.setAttribute("class", "icon-option-item");
-					itemPreview.setTextContent(entry.id().toString());
+					itemPreview.setTextContent(entry.idText);
 					preview.appendChild(itemPreview);
 				} else {
 					previews.add(new IconPreview(preview, entry));
@@ -186,7 +192,9 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 				name.setTextContent(EditorLanguage.translate(entry.name()));
 				var id = page.createElement("span");
 				id.setAttribute("class", "icon-option-id");
-				id.setTextContent(entry.id().toString());
+				id.setTextContent(displayId(entry.idText, idTextWidth));
+				id.setAttribute("title", entry.idText);
+				id.setAttribute("aria-label", entry.idText);
 				labels.appendChild(name);
 				labels.appendChild(id);
 				option.appendChild(preview);
@@ -199,6 +207,16 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 		renderedLastRow = lastRow;
 		renderedColumns = columns;
 		setResultCount(page);
+	}
+
+	private String displayId(String id, int maxWidth) {
+		if (textRenderer.getWidth(id) <= maxWidth) {
+			return id;
+		}
+		var ellipsis = "…";
+		var prefixWidth = Math.max(0, maxWidth - textRenderer.getWidth(ellipsis));
+		var prefix = textRenderer.trimToWidth(id, prefixWidth);
+		return prefix.isEmpty() ? ellipsis : prefix + ellipsis;
 	}
 
 	private void setResultCount(Document page) {
@@ -217,29 +235,33 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 		var pageScaleX = Math.max(0.0001, page.getViewportScaleX());
 		var pageScaleY = Math.max(0.0001, page.getViewportScaleY());
 		var client = MinecraftClient.getInstance();
-		// Flush DOM widgets first, then submit item/effect sprites above the form at a higher Z.
+		// Flush the DOM widgets before drawing atlas sprites above the form.
 		context.draw();
 		client.getBufferBuilders().getEntityVertexConsumers().draw();
 		var matrices = context.getMatrices();
 		matrices.push();
 		matrices.translate(0.0, 0.0, documentZ() + 12.0);
 		matrices.scale((float) pageScaleX, (float) pageScaleY, 1.0f);
-		for (var preview : previews) {
-			var bounds = preview.element().getBoundingClientRect();
-			if (bounds.bottom <= clip.top || bounds.top >= clip.bottom
-					|| bounds.right <= clip.left || bounds.left >= clip.right) continue;
-			var x = (int) Math.round((bounds.left + bounds.right) / 2.0 - 8.0);
-			var y = (int) Math.round((bounds.top + bounds.bottom) / 2.0 - 8.0);
-			var entry = preview.entry();
-			if (entry.effect() != null) {
-				var sprite = client.getStatusEffectSpriteManager().getSprite(entry.effect());
-				context.drawSprite(x, y, 1, 16, 16, sprite);
+		try {
+			for (var preview : previews) {
+				var bounds = preview.element().getBoundingClientRect();
+				if (bounds.bottom <= clip.top || bounds.top >= clip.bottom
+						|| bounds.right <= clip.left || bounds.left >= clip.right) continue;
+				var x = (int) Math.round((bounds.left + bounds.right) / 2.0 - 8.0);
+				var y = (int) Math.round((bounds.top + bounds.bottom) / 2.0 - 8.0);
+				var sprite = client.getStatusEffectSpriteManager().getSprite(preview.entry().effect());
+				if (sprite.getContents().getId().equals(MissingSprite.getMissingSpriteId())) {
+					context.drawItem(new ItemStack(Items.POTION), x, y);
+				} else {
+					context.drawSprite(x, y, 1, 16, 16, sprite, 1.0f, 1.0f, 1.0f, 1.0f);
+				}
 			}
+		} finally {
+			context.draw();
+			client.getBufferBuilders().getEntityVertexConsumers().draw();
+			context.draw();
+			matrices.pop();
 		}
-		context.draw();
-		client.getBufferBuilders().getEntityVertexConsumers().draw();
-		context.draw();
-		matrices.pop();
 	}
 
 	@Override
@@ -275,13 +297,16 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 	private static final class IconEntry {
 		private final Identifier id;
 		private final String idText;
+		private final String normalizedId;
 		private final Item item;
 		private final StatusEffect effect;
 		private volatile String displayName;
+		private volatile String normalizedName;
 
 		private IconEntry(Identifier id, Item item, StatusEffect effect) {
 			this.id = id;
 			this.idText = id.toString();
+			this.normalizedId = idText.toLowerCase(Locale.ROOT);
 			this.item = item;
 			this.effect = effect;
 		}
@@ -300,8 +325,16 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 		}
 
 		private boolean matches(String needle) {
-			return idText.toLowerCase(Locale.ROOT).contains(needle)
-					|| name().toLowerCase(Locale.ROOT).contains(needle);
+			return normalizedId.contains(needle) || normalizedName().contains(needle);
+		}
+
+		private String normalizedName() {
+			var name = normalizedName;
+			if (name == null) {
+				name = name().toLowerCase(Locale.ROOT);
+				normalizedName = name;
+			}
+			return name;
 		}
 	}
 	private record IconPreview(Element element, IconEntry entry) { }

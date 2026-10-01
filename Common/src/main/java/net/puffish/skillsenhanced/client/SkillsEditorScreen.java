@@ -41,6 +41,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private final EditorDocument document;
 	private final Consumer<EditorDocument> saveHandler;
 	private final CategoryActions categoryActions;
+	private final SkillConnectionRenderer connectionRenderer = new SkillConnectionRenderer();
 	private final boolean externalChrome;
 	private Screen returnScreen;
 	private String savedSnapshot;
@@ -251,7 +252,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			return false;
 		}
 		if (changed) {
-			var skillIds = document.getSkillIds();
+			var skillIds = document.getSkillIdsSnapshot();
 			selectedSkills.retainAll(skillIds);
 			selectionBaseSkills.retainAll(skillIds);
 			groupDragStartPositions.keySet().retainAll(skillIds);
@@ -365,9 +366,12 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	public java.util.List<CanvasNodeOutline> getCanvasNodeOutlines() {
-		var outlines = new java.util.ArrayList<CanvasNodeOutline>();
 		var highlightAlpha = getDefinitionHighlightAlpha();
-		for (var skillId : document.getSkillIds()) {
+		if (selectedSkills.isEmpty() && highlightAlpha <= 0.0f && hoveredSkill == null && firstConnectionSkill == null) {
+			return List.of();
+		}
+		var outlines = new java.util.ArrayList<CanvasNodeOutline>();
+		for (var skillId : document.getSkillIdsSnapshot()) {
 			var selected = selectedSkills.contains(skillId);
 			var highlighted = highlightAlpha > 0.0f && highlightedDefinition != null
 					&& highlightedDefinition.equals(document.getSkillDefinitionId(skillId));
@@ -380,6 +384,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			var halfSize = Math.round(13f * definitionSize(skillId) * (float) scale);
 			if (selected || connecting) {
 				halfSize += 3;
+			}
+			if (screen[0] + halfSize < canvasViewportLeft || screen[0] - halfSize > canvasViewportRight
+					|| screen[1] + halfSize < canvasViewportTop || screen[1] - halfSize > canvasViewportBottom) {
+				continue;
 			}
 			outlines.add(new CanvasNodeOutline(screen[0], screen[1], halfSize * 2 + 1,
 					selected, highlighted, hovered, connecting));
@@ -405,6 +413,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 
 	public record CanvasNodeOutline(int centerX, int centerY, int size, boolean selected, boolean highlighted,
 			boolean hovered, boolean connecting) { }
+
+	private record CanvasSegment(float startX, float startY, float endX, float endY, boolean arrowVisible) { }
 
 	public boolean isSelectionBoxVisible() {
 		return selectingSkills && selectionDragMoved;
@@ -1011,6 +1021,55 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 				textRenderer.trimToWidth(draggingPaletteDefinition, 102), left + 42, top + 22, 0xffb8c2cc, false);
 	}
 
+	private CanvasSegment clipConnection(int x1, int y1, int x2, int y2) {
+		var centerX = canvasCenterX() + panX;
+		var centerY = canvasCenterY() + panY;
+		var screenX1 = centerX + x1 * scale;
+		var screenY1 = centerY + y1 * scale;
+		var screenX2 = centerX + x2 * scale;
+		var screenY2 = centerY + y2 * scale;
+		var dx = screenX2 - screenX1;
+		var dy = screenY2 - screenY1;
+		var padding = Math.max(2.0, 10.0 * scale);
+		var left = canvasViewportLeft - padding;
+		var right = canvasViewportRight + padding;
+		var top = canvasViewportTop - padding;
+		var bottom = canvasViewportBottom + padding;
+		var start = 0.0;
+		var end = 1.0;
+
+		if (Math.abs(dx) < 0.000001) {
+			if (screenX1 < left || screenX1 > right) return null;
+		} else {
+			var first = (left - screenX1) / dx;
+			var second = (right - screenX1) / dx;
+			start = Math.max(start, Math.min(first, second));
+			end = Math.min(end, Math.max(first, second));
+			if (start > end) return null;
+		}
+		if (Math.abs(dy) < 0.000001) {
+			if (screenY1 < top || screenY1 > bottom) return null;
+		} else {
+			var first = (top - screenY1) / dy;
+			var second = (bottom - screenY1) / dy;
+			start = Math.max(start, Math.min(first, second));
+			end = Math.min(end, Math.max(first, second));
+			if (start > end) return null;
+		}
+
+		var clippedStartX = screenX1 + dx * start;
+		var clippedStartY = screenY1 + dy * start;
+		var clippedEndX = screenX1 + dx * end;
+		var clippedEndY = screenY1 + dy * end;
+		var arrowCenterX = (screenX1 + screenX2) / 2.0;
+		var arrowCenterY = (screenY1 + screenY2) / 2.0;
+		var arrowVisible = arrowCenterX >= left && arrowCenterX <= right
+				&& arrowCenterY >= top && arrowCenterY <= bottom;
+		return new CanvasSegment((float) ((clippedStartX - centerX) / scale),
+				(float) ((clippedStartY - centerY) / scale), (float) ((clippedEndX - centerX) / scale),
+				(float) ((clippedEndY - centerY) / scale), arrowVisible);
+	}
+
 	private boolean inCanvas(double mouseX, double mouseY) {
 		return mouseX >= canvasViewportLeft && mouseY >= canvasViewportTop
 				&& mouseX < canvasViewportRight && mouseY < canvasViewportBottom;
@@ -1074,8 +1133,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	private void drawConnections(DrawContext context) {
-		var renderer = new SkillConnectionRenderer();
-		for (var connection : document.getConnections()) {
+		connectionRenderer.clear();
+		for (var connection : document.getConnectionsSnapshot()) {
 			if (!document.getSkills().has(connection.a()) || !document.getSkills().has(connection.b())) {
 				continue;
 			}
@@ -1083,10 +1142,15 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			var y1 = document.getSkillY(connection.a());
 			var x2 = document.getSkillX(connection.b());
 			var y2 = document.getSkillY(connection.b());
+			var segment = clipConnection(x1, y1, x2, y2);
+			if (segment == null) {
+				continue;
+			}
 			var fillColor = connection.exclusive() ? 0xffff0000 : 0xffffffff;
-			renderer.emitConnection(context, x1, y1, x2, y2, connection.bidirectional(), fillColor, 0xff000000);
+			connectionRenderer.emitConnection(context, segment.startX(), segment.startY(), segment.endX(), segment.endY(),
+					x1, y1, x2, y2, segment.arrowVisible(), connection.bidirectional(), fillColor, 0xff000000);
 		}
-		renderer.draw(context);
+		connectionRenderer.draw(context, (float) scale);
 	}
 
 	private void drawLine(DrawContext context, int x1, int y1, int x2, int y2, int thickness, int color) {
@@ -1106,12 +1170,16 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 
 	private void drawSkills(DrawContext context, int mouseX, int mouseY) {
 		hoveredSkill = null;
-		for (var skillId : document.getSkillIds()) {
+		for (var skillId : document.getSkillIdsSnapshot()) {
 			var pointX = document.getSkillX(skillId);
 			var pointY = document.getSkillY(skillId);
 			var size = definitionSize(skillId);
 			var screen = toScreen(pointX, pointY);
 			var hitSize = Math.round(13f * size * (float) scale);
+			if (screen[0] + hitSize < canvasViewportLeft || screen[0] - hitSize > canvasViewportRight
+					|| screen[1] + hitSize < canvasViewportTop || screen[1] - hitSize > canvasViewportBottom) {
+				continue;
+			}
 			var hovered = inCanvas(mouseX, mouseY) && Math.abs(mouseX - screen[0]) < hitSize
 					&& Math.abs(mouseY - screen[1]) < hitSize;
 			if (hovered) {
@@ -1138,7 +1206,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		var bottom = Math.max(selectionStartY, selectionCurrentY);
 		selectedSkills.clear();
 		selectedSkills.addAll(selectionBaseSkills);
-		for (var skillId : document.getSkillIds()) {
+		for (var skillId : document.getSkillIdsSnapshot()) {
 			var point = toScreen(document.getSkillX(skillId), document.getSkillY(skillId));
 			if (point[0] >= left && point[0] <= right && point[1] >= top && point[1] <= bottom) {
 				selectedSkills.add(skillId);
@@ -1150,7 +1218,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private void copySelectedSkills() {
 		var copies = new java.util.ArrayList<ClipboardSkill>();
 		var selectedIds = new LinkedHashSet<String>();
-		for (var skillId : document.getSkillIds()) {
+		for (var skillId : document.getSkillIdsSnapshot()) {
 			if (!selectedSkills.contains(skillId)) {
 				continue;
 			}
@@ -1168,7 +1236,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			return;
 		}
 		copiedSkills = List.copyOf(copies);
-		copiedConnections = document.getConnections().stream()
+		copiedConnections = document.getConnectionsSnapshot().stream()
 				.filter(connection -> selectedIds.contains(connection.a()) && selectedIds.contains(connection.b()))
 				.toList();
 		pasteSequence = 0;
@@ -1411,7 +1479,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	private String skillAt(double x, double y) {
-		for (var skillId : document.getSkillIds()) {
+		for (var skillId : document.getSkillIdsSnapshot()) {
 			var point = toScreen(document.getSkillX(skillId), document.getSkillY(skillId));
 			var nodeSize = definitionSize(skillId);
 			var halfSize = Math.round(13f * nodeSize * (float) scale);
