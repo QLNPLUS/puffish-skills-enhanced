@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Added an optional F8 render diagnostics HUD and a stage-by-stage performance report.
+- Moved status-effect previews into AUI's native texture pipeline, with a potion fallback when an effect texture is unavailable.
+- Improved large skill-tree rendering by reusing graph snapshots and culling off-screen content.
+- Improved icon browsing responsiveness and kept long item IDs within their cards.
+
 ## 0.3.0
 
 - Added undo and redo shortcuts for category, skill definition, and skill instance edits.

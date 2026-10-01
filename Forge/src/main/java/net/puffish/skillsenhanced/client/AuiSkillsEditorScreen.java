@@ -128,6 +128,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+		var frameStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.FRAME);
 		context.fill(0, 0, width, height, 0xff202428);
 		context.draw();
 		var page = getLinkedDocument();
@@ -145,16 +146,20 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 			matrices.pop();
 		}
 		if (page != null) {
+			var syncStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.AUI_SYNC);
 			syncCanvasOverlays(page);
 			refreshLabels(page);
+			EditorRenderDiagnostics.record(EditorRenderDiagnostics.AUI_SYNC, syncStarted);
 		}
 		matrices.push();
 		matrices.translate(0.0, 0.0, AUI_DOCUMENT_Z);
+		var documentStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.AUI_DOCUMENT);
 		try {
 			super.render(context, mouseX, mouseY, delta);
 			context.draw();
 		} finally {
 			matrices.pop();
+			EditorRenderDiagnostics.record(EditorRenderDiagnostics.AUI_DOCUMENT, documentStarted);
 		}
 		if (!EditorOverlayNavigation.isRenderingBehind() && !categoryMenuOpen) {
 			matrices.push();
@@ -167,10 +172,18 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 			}
 		}
 		renderThemeTransition(context);
+		EditorRenderDiagnostics.record(EditorRenderDiagnostics.FRAME, frameStarted);
+		if (!EditorOverlayNavigation.isRenderingBehind()) {
+			EditorRenderDiagnostics.renderOverlay(context, textRenderer, 8, 40, width);
+		}
 	}
 
 	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (keyCode == GLFW.GLFW_KEY_F8) {
+			EditorRenderDiagnostics.toggle();
+			return true;
+		}
 		if (EditorHistoryShortcuts.hasControlModifier(modifiers)
 				&& (keyCode == GLFW.GLFW_KEY_C || keyCode == GLFW.GLFW_KEY_V)) {
 			canvas.keyPressed(keyCode, scanCode, modifiers);

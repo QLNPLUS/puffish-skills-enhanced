@@ -756,6 +756,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+		var frameStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.FRAME);
 		renderBackground(context);
 		renderCanvas(context, mouseX, mouseY);
 		drawSkillSidebar(context, mouseX, mouseY);
@@ -774,9 +775,14 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		if (!EditorOverlayNavigation.isRenderingBehind()) {
 			renderExternalOverlays(context, mouseX, mouseY);
 		}
+		EditorRenderDiagnostics.record(EditorRenderDiagnostics.FRAME, frameStarted);
+		if (!EditorOverlayNavigation.isRenderingBehind()) {
+			EditorRenderDiagnostics.renderOverlay(context, textRenderer, 8, CANVAS_TOP + 4, width);
+		}
 	}
 
 	public void renderCanvas(DrawContext context, int mouseX, int mouseY) {
+		var canvasStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.CANVAS);
 		cursorMouseX = mouseX;
 		cursorMouseY = mouseY;
 		cursorOverCanvas = inCanvas(mouseX, mouseY);
@@ -788,19 +794,29 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 				(int) Math.floor(canvasViewportTop * canvasRenderScaleY),
 				(int) Math.ceil(canvasViewportRight * canvasRenderScaleX),
 				(int) Math.ceil(canvasViewportBottom * canvasRenderScaleY));
-		context.fill(clipLeft, clipTop, clipRight, clipBottom, 0xff000000);
-		var matrices = context.getMatrices();
-		matrices.push();
-		matrices.translate(canvasCenterX() + panX, canvasCenterY() + panY, 0.0);
-		matrices.scale((float) scale, (float) scale, 1.0f);
-		drawBackground(context);
-		drawConnections(context);
-		drawSkills(context, mouseX, mouseY);
-		matrices.pop();
-		context.disableScissor();
+		try {
+			context.fill(clipLeft, clipTop, clipRight, clipBottom, 0xff000000);
+			var matrices = context.getMatrices();
+			matrices.push();
+			try {
+				matrices.translate(canvasCenterX() + panX, canvasCenterY() + panY, 0.0);
+				matrices.scale((float) scale, (float) scale, 1.0f);
+				var backgroundStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.BACKGROUND);
+				drawBackground(context);
+				EditorRenderDiagnostics.record(EditorRenderDiagnostics.BACKGROUND, backgroundStarted);
+				drawConnections(context);
+				drawSkills(context, mouseX, mouseY);
+			} finally {
+				matrices.pop();
+			}
+		} finally {
+			context.disableScissor();
+			EditorRenderDiagnostics.record(EditorRenderDiagnostics.CANVAS, canvasStarted);
+		}
 	}
 
 	public void renderExternalPaletteIcons(DrawContext context, int mouseX, int mouseY) {
+		var paletteStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.PALETTE);
 		var definitionIds = document.getDefinitionIds();
 		var bottom = Math.max(CANVAS_TOP, height - CANVAS_BOTTOM);
 		var visibleRows = Math.max(0, (bottom - 8 - SIDEBAR_LIST_TOP) / SIDEBAR_ROW_HEIGHT);
@@ -852,6 +868,9 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			drawIcon(context, definitionId, 24, rowY + 18, 0.72f);
 		}
 		flushRenderBuffers(context);
+		EditorRenderDiagnostics.setCounter("palette_visible",
+				Math.min(visibleRows, Math.max(0, definitionIds.size() - sidebarScroll)));
+		EditorRenderDiagnostics.record(EditorRenderDiagnostics.PALETTE, paletteStarted);
 	}
 
 	public void renderExternalOverlays(DrawContext context, int mouseX, int mouseY) {
@@ -1133,8 +1152,12 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	private void drawConnections(DrawContext context) {
+		var started = EditorRenderDiagnostics.start(EditorRenderDiagnostics.CONNECTIONS);
 		connectionRenderer.clear();
-		for (var connection : document.getConnectionsSnapshot()) {
+		var connections = document.getConnectionsSnapshot();
+		var profiling = EditorRenderDiagnostics.isEnabled();
+		var visibleConnections = 0;
+		for (var connection : connections) {
 			if (!document.getSkills().has(connection.a()) || !document.getSkills().has(connection.b())) {
 				continue;
 			}
@@ -1146,11 +1169,17 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			if (segment == null) {
 				continue;
 			}
+			if (profiling) visibleConnections++;
 			var fillColor = connection.exclusive() ? 0xffff0000 : 0xffffffff;
 			connectionRenderer.emitConnection(context, segment.startX(), segment.startY(), segment.endX(), segment.endY(),
 					x1, y1, x2, y2, segment.arrowVisible(), connection.bidirectional(), fillColor, 0xff000000);
 		}
 		connectionRenderer.draw(context, (float) scale);
+		if (profiling) {
+			EditorRenderDiagnostics.setCounter("connections_total", connections.size());
+			EditorRenderDiagnostics.setCounter("connections_visible", visibleConnections);
+		}
+		EditorRenderDiagnostics.record(EditorRenderDiagnostics.CONNECTIONS, started);
 	}
 
 	private void drawLine(DrawContext context, int x1, int y1, int x2, int y2, int thickness, int color) {
@@ -1169,8 +1198,12 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	private void drawSkills(DrawContext context, int mouseX, int mouseY) {
+		var started = EditorRenderDiagnostics.start(EditorRenderDiagnostics.NODES);
+		var skillIds = document.getSkillIdsSnapshot();
+		var profiling = EditorRenderDiagnostics.isEnabled();
+		var visibleSkills = 0;
 		hoveredSkill = null;
-		for (var skillId : document.getSkillIdsSnapshot()) {
+		for (var skillId : skillIds) {
 			var pointX = document.getSkillX(skillId);
 			var pointY = document.getSkillY(skillId);
 			var size = definitionSize(skillId);
@@ -1180,6 +1213,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 					|| screen[1] + hitSize < canvasViewportTop || screen[1] - hitSize > canvasViewportBottom) {
 				continue;
 			}
+			if (profiling) visibleSkills++;
 			var hovered = inCanvas(mouseX, mouseY) && Math.abs(mouseX - screen[0]) < hitSize
 					&& Math.abs(mouseY - screen[1]) < hitSize;
 			if (hovered) {
@@ -1188,6 +1222,11 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			drawFrame(context, skillId, pointX, pointY, size);
 			drawIcon(context, skillId, pointX, pointY, size);
 		}
+		if (profiling) {
+			EditorRenderDiagnostics.setCounter("skills_total", skillIds.size());
+			EditorRenderDiagnostics.setCounter("skills_visible", visibleSkills);
+		}
+		EditorRenderDiagnostics.record(EditorRenderDiagnostics.NODES, started);
 	}
 
 	private void updateSelectionBox(double mouseX, double mouseY) {
@@ -1777,6 +1816,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 
 	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (keyCode == GLFW.GLFW_KEY_F8) {
+			EditorRenderDiagnostics.toggle();
+			return true;
+		}
 		if (EditorHistoryShortcuts.hasControlModifier(modifiers)) {
 			if (keyCode == GLFW.GLFW_KEY_C) {
 				copySelectedSkills();

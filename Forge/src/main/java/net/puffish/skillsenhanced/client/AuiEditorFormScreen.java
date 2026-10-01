@@ -56,11 +56,16 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 		var matrices = context.getMatrices();
 		matrices.push();
 		matrices.translate(0.0, 0.0, documentZ());
+		var documentStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.AUI_DOCUMENT);
 		try {
 			super.render(context, mouseX, mouseY, delta);
 			context.draw();
 		} finally {
 			matrices.pop();
+			EditorRenderDiagnostics.record(EditorRenderDiagnostics.AUI_DOCUMENT, documentStarted);
+		}
+		if (!EditorOverlayNavigation.isRenderingBehind()) {
+			EditorRenderDiagnostics.renderOverlay(context, textRenderer, 8, 8, width);
 		}
 	}
 
@@ -74,6 +79,10 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 
 	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (keyCode == GLFW.GLFW_KEY_F8) {
+			EditorRenderDiagnostics.toggle();
+			return true;
+		}
 		var historyContext = historyContext();
 		if (historyContext != null && EditorHistoryShortcuts.handleKeyPress(historyContext, keyCode, modifiers)) {
 			return true;

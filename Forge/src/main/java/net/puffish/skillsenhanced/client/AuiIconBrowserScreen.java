@@ -5,11 +5,8 @@ import com.sighs.apricityui.init.Element;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.texture.MissingSprite;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 
@@ -27,7 +24,6 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 
 	private final Screen parent;
 	private final Consumer<IconChoice> onSelected;
-	private final List<IconPreview> previews = new ArrayList<>();
 	private String type;
 	private String query = "";
 	private List<IconEntry> matches = List.of();
@@ -54,7 +50,6 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 			renderVisibleResults(page, results, false);
 		}
 		super.render(context, mouseX, mouseY, delta);
-		renderIconPreviews(context);
 	}
 
 	@Override
@@ -114,10 +109,13 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 	private void resetResults(Document page, Element results) {
 		query = value(page, "icon-search", query);
 		var needle = query.trim().toLowerCase(Locale.ROOT);
+		var filterStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.ICON_FILTER);
 		matches = catalog(type).stream()
 				.filter(entry -> needle.isEmpty() || entry.matches(needle))
 				.toList();
-		previews.clear();
+	EditorRenderDiagnostics.record(EditorRenderDiagnostics.ICON_FILTER, filterStarted);
+	EditorRenderDiagnostics.setCounter("icons_matched", matches.size());
+	EditorRenderDiagnostics.setCounter("icons_window", 0);
 		renderedFirstRow = -1;
 		renderedLastRow = -1;
 		renderedColumns = -1;
@@ -151,12 +149,14 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 				(int) Math.ceil((results.getScrollTop() + visibleHeight) / GRID_ROW_PITCH) + 1);
 		if (!force && firstRow == renderedFirstRow && lastRow == renderedLastRow && columns == renderedColumns) return;
 
+		var buildStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.ICON_ROWS);
 		spacer.setInlineStyleProperty("height", (totalRows * GRID_ROW_PITCH) + "px");
 		spacer.setInnerHTML("");
-		previews.clear();
 		var availableGridWidth = Math.max(0.0, bounds.right - bounds.left - 12.0 - (columns - 1) * 4.0);
 		var cardWidth = availableGridWidth / columns;
 		var idTextWidth = Math.max(1, (int) Math.floor(cardWidth - 30.0));
+		var client = type.equals("effect") ? MinecraftClient.getInstance() : null;
+		var builtEntries = 0;
 		for (var rowIndex = firstRow; rowIndex < lastRow; rowIndex++) {
 			var row = page.createElement("div");
 			row.setAttribute("class", "icon-result-row");
@@ -176,14 +176,26 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 				var preview = page.createElement("span");
 				preview.setAttribute("class", "icon-option-preview");
 				if (entry.item() != null) {
-					// Let ApricityUI render items through its native ItemNode path. Drawing items
-					// from a post-form overlay bypasses the document's item buffer and paint order.
 					var itemPreview = new com.sighs.apricityui.element.Item(page);
 					itemPreview.setAttribute("class", "icon-option-item");
 					itemPreview.setTextContent(entry.idText);
 					preview.appendChild(itemPreview);
 				} else {
-					previews.add(new IconPreview(preview, entry));
+					var textureId = Identifier.of(entry.id().getNamespace(),
+							"textures/mob_effect/" + entry.id().getPath() + ".png");
+					if (client.getResourceManager().getResource(textureId).isPresent()) {
+						var effectPreview = page.createElement("texture");
+						effectPreview.setAttribute("class", "icon-option-effect");
+						effectPreview.setAttribute("src", textureId.toString());
+						preview.appendChild(effectPreview);
+						EditorRenderDiagnostics.recordEffectTexture(entry.idText, true);
+					} else {
+						var fallbackPreview = new com.sighs.apricityui.element.Item(page);
+						fallbackPreview.setAttribute("class", "icon-option-item");
+						fallbackPreview.setTextContent("minecraft:potion");
+						preview.appendChild(fallbackPreview);
+						EditorRenderDiagnostics.recordEffectTexture(entry.idText, false);
+					}
 				}
 				var labels = page.createElement("span");
 				labels.setAttribute("class", "icon-option-labels");
@@ -200,12 +212,15 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 				option.appendChild(preview);
 				option.appendChild(labels);
 				row.appendChild(option);
+				builtEntries++;
 			}
 			spacer.appendChild(row);
 		}
 		renderedFirstRow = firstRow;
 		renderedLastRow = lastRow;
 		renderedColumns = columns;
+		EditorRenderDiagnostics.setCounter("icons_window", builtEntries);
+		EditorRenderDiagnostics.record(EditorRenderDiagnostics.ICON_ROWS, buildStarted);
 		setResultCount(page);
 	}
 
@@ -226,43 +241,6 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 		countElement.setTextContent(EditorLanguage.translate(text));
 	}
 
-	private void renderIconPreviews(DrawContext context) {
-		var page = getLinkedDocument();
-		var results = page == null ? null : page.getElementById("icon-results");
-		if (results == null || previews.isEmpty()) return;
-
-		var clip = results.getBoundingClientRect();
-		var pageScaleX = Math.max(0.0001, page.getViewportScaleX());
-		var pageScaleY = Math.max(0.0001, page.getViewportScaleY());
-		var client = MinecraftClient.getInstance();
-		// Flush the DOM widgets before drawing atlas sprites above the form.
-		context.draw();
-		client.getBufferBuilders().getEntityVertexConsumers().draw();
-		var matrices = context.getMatrices();
-		matrices.push();
-		matrices.translate(0.0, 0.0, documentZ() + 12.0);
-		matrices.scale((float) pageScaleX, (float) pageScaleY, 1.0f);
-		try {
-			for (var preview : previews) {
-				var bounds = preview.element().getBoundingClientRect();
-				if (bounds.bottom <= clip.top || bounds.top >= clip.bottom
-						|| bounds.right <= clip.left || bounds.left >= clip.right) continue;
-				var x = (int) Math.round((bounds.left + bounds.right) / 2.0 - 8.0);
-				var y = (int) Math.round((bounds.top + bounds.bottom) / 2.0 - 8.0);
-				var sprite = client.getStatusEffectSpriteManager().getSprite(preview.entry().effect());
-				if (sprite.getContents().getId().equals(MissingSprite.getMissingSpriteId())) {
-					context.drawItem(new ItemStack(Items.POTION), x, y);
-				} else {
-					context.drawSprite(x, y, 1, 16, 16, sprite, 1.0f, 1.0f, 1.0f, 1.0f);
-				}
-			}
-		} finally {
-			context.draw();
-			client.getBufferBuilders().getEntityVertexConsumers().draw();
-			context.draw();
-			matrices.pop();
-		}
-	}
 
 	@Override
 	protected void handleAction(String action, Element target, Document page) {
@@ -337,7 +315,6 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 			return name;
 		}
 	}
-	private record IconPreview(Element element, IconEntry entry) { }
 
 	record IconChoice(String type, String value) { }
 }
