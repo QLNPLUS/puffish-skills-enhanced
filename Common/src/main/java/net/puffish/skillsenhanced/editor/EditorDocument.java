@@ -21,6 +21,7 @@ public final class EditorDocument {
 	private static final int MAX_HISTORY_STEPS = 80;
 	private final Deque<String> undoHistory = new ArrayDeque<>();
 	private final Deque<String> redoHistory = new ArrayDeque<>();
+	private List<String> selectedSkillIds = List.of();
 	private int undoableEditDepth;
 	private String undoableEditStart;
 	private final String namespace;
@@ -133,10 +134,50 @@ public final class EditorDocument {
 		return root.toString();
 	}
 
+	/** Selection is editor-only state and is included in undo history, never in saved skill data. */
+	public List<String> getSelectedSkillIds() {
+		return selectedSkillIds;
+	}
+
+	public void setSelectedSkillIds(List<String> skillIds) {
+		var validIds = new ArrayList<String>();
+		if (skillIds != null) {
+			for (var skillId : skillIds) {
+				if (skillId != null && skills.has(skillId) && !validIds.contains(skillId)) {
+					validIds.add(skillId);
+				}
+			}
+		}
+		selectedSkillIds = List.copyOf(validIds);
+	}
+
+	private String historySnapshot() {
+		var snapshot = JsonParser.parseString(toJson()).getAsJsonObject();
+		var selection = new JsonArray();
+		for (var skillId : selectedSkillIds) selection.add(skillId);
+		snapshot.add("_editor_selected_skill_ids", selection);
+		return snapshot.toString();
+	}
+
+	private void restoreHistorySnapshot(String json) {
+		var snapshot = JsonParser.parseString(json).getAsJsonObject();
+		var selection = new ArrayList<String>();
+		var selectionElement = snapshot.get("_editor_selected_skill_ids");
+		if (selectionElement != null && selectionElement.isJsonArray()) {
+			for (var element : selectionElement.getAsJsonArray()) {
+				if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+					selection.add(element.getAsString());
+				}
+			}
+		}
+		restoreEditableData(fromJson(json));
+		setSelectedSkillIds(selection);
+	}
+
 	/** Starts a possibly nested document edit. The outer edit becomes one undo step. */
 	public void beginUndoableEdit() {
 		if (undoableEditDepth++ == 0) {
-			undoableEditStart = toJson();
+			undoableEditStart = historySnapshot();
 		}
 	}
 
@@ -151,7 +192,7 @@ public final class EditorDocument {
 
 		var before = undoableEditStart;
 		undoableEditStart = null;
-		var after = toJson();
+		var after = historySnapshot();
 		if (!before.equals(after)) {
 			pushHistory(undoHistory, before);
 			redoHistory.clear();
@@ -170,8 +211,8 @@ public final class EditorDocument {
 		if (!canUndo()) {
 			return false;
 		}
-		pushHistory(redoHistory, toJson());
-		restoreEditableData(fromJson(undoHistory.removeLast()));
+		pushHistory(redoHistory, historySnapshot());
+		restoreHistorySnapshot(undoHistory.removeLast());
 		return true;
 	}
 
@@ -179,15 +220,15 @@ public final class EditorDocument {
 		if (!canRedo()) {
 			return false;
 		}
-		pushHistory(undoHistory, toJson());
-		restoreEditableData(fromJson(redoHistory.removeLast()));
+		pushHistory(undoHistory, historySnapshot());
+		restoreHistorySnapshot(redoHistory.removeLast());
 		return true;
 	}
 
 	public void clearUndoHistory() {
 		undoHistory.clear();
 		redoHistory.clear();
-		undoableEditStart = undoableEditDepth == 0 ? null : toJson();
+		undoableEditStart = undoableEditDepth == 0 ? null : historySnapshot();
 	}
 
 	private static void pushHistory(Deque<String> history, String snapshot) {
@@ -605,6 +646,7 @@ public final class EditorDocument {
 		cachedSkillIds = null;
 		cachedConnections = null;
 		skills.remove(id);
+		selectedSkillIds = selectedSkillIds.stream().filter(skillId -> !skillId.equals(id)).toList();
 		var definitionStillUsed = skills.entrySet().stream().anyMatch(entry -> entry.getValue().isJsonObject()
 				&& entry.getValue().getAsJsonObject().has("definition")
 				&& entry.getValue().getAsJsonObject().get("definition").getAsString().equals(definitionId));

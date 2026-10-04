@@ -172,7 +172,14 @@ public final class SkillPropertiesScreen extends Screen implements EditorHistory
 				button.setMessage(EditorLanguage.text("确认删除"));
 				parent.setStatus("再次点击将删除定义及其 " + document.getDefinitionUseCount(definitionId) + " 个技能实例");
 			} else {
-				var removedInstances = document.removeDefinition(definitionId);
+				var removedInstances = 0;
+				document.beginUndoableEdit();
+				try {
+					removedInstances = document.removeDefinition(definitionId);
+					parent.reconcileSelectionWithDocument();
+				} finally {
+					document.endUndoableEdit();
+				}
 				parent.setStatus("已删除技能定义 " + definitionId + "，同时删除了 " + removedInstances + " 个技能实例");
 				returnToParent();
 			}

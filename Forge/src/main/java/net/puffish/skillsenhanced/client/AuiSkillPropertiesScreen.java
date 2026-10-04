@@ -253,6 +253,7 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 			return;
 		}
 		var removedInstances = editor.removeDefinition(definitionId);
+		canvas.reconcileSelectionWithDocument();
 		canvas.setStatus("已删除技能定义 " + definitionId + "，同时删除了 " + removedInstances + " 个技能实例");
 		back();
 	}

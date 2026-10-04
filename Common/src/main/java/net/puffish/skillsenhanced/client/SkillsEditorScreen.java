@@ -61,6 +61,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private double dragOffsetY;
 	private boolean draggingCanvas;
 	private boolean selectingSkills;
+	private boolean selectionHistoryActive;
 	private boolean selectionDragMoved;
 	private boolean selectionAdditive;
 	private final Set<String> selectionBaseSkills = new LinkedHashSet<>();
@@ -131,6 +132,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		this.externalChrome = externalChrome;
 		this.categoryActions = categoryActions;
 		this.confirmInstanceDeletion = confirmInstanceDeletion == null ? () -> false : confirmInstanceDeletion;
+		this.selectedSkills.addAll(document.getSelectedSkillIds());
 		this.returnScreen = this;
 		this.selectedCategory = qualifiedCategory(document.getNamespace(), document.getCategoryId());
 		this.savedSnapshot = document.toJson();
@@ -265,8 +267,14 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		}
 		if (changed) {
 			var skillIds = document.getSkillIdsSnapshot();
+			selectedSkills.clear();
+			selectedSkills.addAll(document.getSelectedSkillIds());
 			selectedSkills.retainAll(skillIds);
-			selectionBaseSkills.retainAll(skillIds);
+			syncSelectionHistory();
+			selectionBaseSkills.clear();
+			selectingSkills = false;
+			selectionDragMoved = false;
+			draggingSelectedGroup = false;
 			groupDragStartPositions.keySet().retainAll(skillIds);
 			if (draggingSkill != null && !document.getSkills().has(draggingSkill)) draggingSkill = null;
 			if (firstConnectionSkill != null && !document.getSkills().has(firstConnectionSkill)) firstConnectionSkill = null;
@@ -286,6 +294,32 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 
 	public List<String> getSelectedSkillIdsSnapshot() {
 		return selectedSkills.stream().filter(document.getSkills()::has).toList();
+	}
+
+	private void syncSelectionHistory() {
+		document.setSelectedSkillIds(getSelectedSkillIdsSnapshot());
+	}
+
+	public void reconcileSelectionWithDocument() {
+		var skillIds = document.getSkillIdsSnapshot();
+		selectedSkills.retainAll(skillIds);
+		selectionBaseSkills.retainAll(skillIds);
+		groupDragStartPositions.keySet().retainAll(skillIds);
+		syncSelectionHistory();
+	}
+
+	private void beginSelectionHistory() {
+		if (!selectionHistoryActive) {
+			document.beginUndoableEdit();
+			selectionHistoryActive = true;
+		}
+	}
+
+	private void endSelectionHistory() {
+		if (selectionHistoryActive) {
+			selectionHistoryActive = false;
+			document.endUndoableEdit();
+		}
 	}
 
 	public boolean applyDefinitionToSelectedSkills(String definitionId) {
@@ -345,14 +379,15 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		document.beginUndoableEdit();
 		try {
 			document.removeSkill(skillId);
+			selectedSkills.remove(skillId);
+			selectionBaseSkills.remove(skillId);
+			groupDragStartPositions.remove(skillId);
+			if (skillId.equals(firstConnectionSkill)) firstConnectionSkill = null;
+			if (skillId.equals(hoveredSkill)) hoveredSkill = null;
+			syncSelectionHistory();
 		} finally {
 			document.endUndoableEdit();
 		}
-		selectedSkills.remove(skillId);
-		selectionBaseSkills.remove(skillId);
-		groupDragStartPositions.remove(skillId);
-		if (skillId.equals(firstConnectionSkill)) firstConnectionSkill = null;
-		if (skillId.equals(hoveredSkill)) hoveredSkill = null;
 		status = "已删除技能实例 " + skillId + " 及相关连线";
 	}
 
@@ -385,6 +420,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		draggingSelectedGroup = false;
 		selectingSkills = false;
 		selectionDragMoved = false;
+		syncSelectionHistory();
 		if (deleted == 0) {
 			status = "所选技能实例已不存在";
 			return;
@@ -450,6 +486,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		selectedSkills.clear();
 		selectionBaseSkills.clear();
 		groupDragStartPositions.clear();
+		syncSelectionHistory();
 		firstConnectionSkill = null;
 		highlightedDefinition = null;
 		selectingSkills = false;
@@ -762,14 +799,21 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	public void toggleConnectionMode() {
+		endSkillDragHistory();
 		connectionMode = !connectionMode;
 		firstConnectionSkill = null;
-		selectedSkills.clear();
-		selectionBaseSkills.clear();
-		selectingSkills = false;
-		selectionDragMoved = false;
-		draggingSelectedGroup = false;
-		groupDragStartPositions.clear();
+		document.beginUndoableEdit();
+		try {
+			selectedSkills.clear();
+			selectionBaseSkills.clear();
+			selectingSkills = false;
+			selectionDragMoved = false;
+			draggingSelectedGroup = false;
+			groupDragStartPositions.clear();
+			syncSelectionHistory();
+		} finally {
+			document.endUndoableEdit();
+		}
 		status = connectionMode ? "依次点击两个技能创建连线；右键连线可删除" : "连线模式已关闭";
 	}
 
@@ -1107,6 +1151,11 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		if (oldId.equals(hoveredSkill)) {
 			hoveredSkill = newId;
 		}
+		if (selectedSkills.remove(oldId)) selectedSkills.add(newId);
+		if (selectionBaseSkills.remove(oldId)) selectionBaseSkills.add(newId);
+		var dragPosition = groupDragStartPositions.remove(oldId);
+		if (dragPosition != null) groupDragStartPositions.put(newId, dragPosition);
+		syncSelectionHistory();
 	}
 
 	public void onDefinitionRenamed(String oldId, String newId) {
@@ -1345,6 +1394,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 				selectedSkills.add(skillId);
 			}
 		}
+		syncSelectionHistory();
 		status = "框选中 " + selectedSkills.size() + " 个技能实例；拖动其中任意节点可整体移动";
 	}
 
@@ -1458,6 +1508,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			selectedSkills.addAll(idMap.values());
 			selectionBaseSkills.clear();
 			groupDragStartPositions.clear();
+			syncSelectionHistory();
 			pasteSequence++;
 			status = "已粘贴 " + idMap.size() + " 个技能实例及 " + restoredConnections + " 条组内连线";
 		} finally {
@@ -1652,6 +1703,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			skillDragHistoryActive = false;
 			document.endUndoableEdit();
 		}
+		endSelectionHistory();
 	}
 
 	public void finishActiveCanvasGesture() {
@@ -1742,8 +1794,6 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			return;
 		}
 
-		selectedSkills.clear();
-		selectedSkills.addAll(menu.skillIds());
 		switch (action) {
 			case 0 -> openSkillProperties(menu.skillId());
 			case 1 -> {
@@ -1792,13 +1842,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		document.beginUndoableEdit();
 		try {
 			removedInstances = document.removeDefinition(definitionId);
+			reconcileSelectionWithDocument();
 		} finally {
 			document.endUndoableEdit();
 		}
-		var existingSkills = document.getSkillIdsSnapshot();
-		selectedSkills.retainAll(existingSkills);
-		selectionBaseSkills.retainAll(existingSkills);
-		groupDragStartPositions.keySet().retainAll(existingSkills);
 		if (definitionId.equals(selectedPaletteDefinition)) selectedPaletteDefinition = null;
 		if (definitionId.equals(highlightedDefinition)) highlightedDefinition = null;
 		if (definitionId.equals(draggingPaletteDefinition)) draggingPaletteDefinition = null;
@@ -1892,7 +1939,25 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 				}
 				return true;
 			}
+			if (skillId != null && Screen.hasShiftDown()) {
+				endSkillDragHistory();
+				document.beginUndoableEdit();
+				try {
+					if (selectedSkills.remove(skillId)) {
+						status = "已将技能实例 " + skillId + " 从当前选择中移除";
+					} else {
+						selectedSkills.add(skillId);
+						status = "已将技能实例 " + skillId + " 加入当前选择";
+					}
+					syncSelectionHistory();
+				} finally {
+					document.endUndoableEdit();
+				}
+				return true;
+			}
 			if (skillId == null && Screen.hasShiftDown()) {
+				endSkillDragHistory();
+				beginSelectionHistory();
 				selectionBaseSkills.clear();
 				selectionBaseSkills.addAll(selectedSkills);
 				groupDragStartPositions.clear();
@@ -1908,8 +1973,18 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 				return true;
 			}
 			if (skillId == null) {
-				selectedSkills.clear();
-				selectionBaseSkills.clear();
+				if (!selectedSkills.isEmpty()) {
+					document.beginUndoableEdit();
+					try {
+						selectedSkills.clear();
+						selectionBaseSkills.clear();
+						syncSelectionHistory();
+					} finally {
+						document.endUndoableEdit();
+					}
+				} else {
+					selectionBaseSkills.clear();
+				}
 				selectionAdditive = false;
 				var now = System.nanoTime();
 				if (lastBackgroundClickNanos != 0L
@@ -1927,13 +2002,14 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 				canvasPanStartX = mouseX;
 				canvasPanStartY = mouseY;
 			} else {
-				if (!selectedSkills.contains(skillId)) {
-					selectedSkills.clear();
-					selectedSkills.add(skillId);
-				}
 				endSkillDragHistory();
 				document.beginUndoableEdit();
 				skillDragHistoryActive = true;
+				if (!selectedSkills.contains(skillId)) {
+					selectedSkills.clear();
+					selectedSkills.add(skillId);
+					syncSelectionHistory();
+				}
 				draggingSkill = skillId;
 				var world = toWorld(mouseX, mouseY);
 				dragOffsetX = world[0] - document.getSkillX(skillId);
@@ -1970,8 +2046,15 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			}
 			if (skillId != null) {
 				if (!selectedSkills.contains(skillId)) {
-					selectedSkills.clear();
-					selectedSkills.add(skillId);
+					endSkillDragHistory();
+					document.beginUndoableEdit();
+					try {
+						selectedSkills.clear();
+						selectedSkills.add(skillId);
+						syncSelectionHistory();
+					} finally {
+						document.endUndoableEdit();
+					}
 				}
 				openSkillContextMenu(skillId, mouseX, mouseY);
 				return true;
@@ -2006,15 +2089,15 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && selectingSkills) {
 			updateSelectionBox(mouseX, mouseY);
 			selectingSkills = false;
-			if (!selectionDragMoved) {
-				if (!selectionAdditive) {
-					selectedSkills.clear();
-					status = "已清除技能选择";
-				}
+			if (!selectionDragMoved && !selectionAdditive) {
+				selectedSkills.clear();
+				status = "已清除技能选择";
 			}
 			selectionDragMoved = false;
 			selectionAdditive = false;
 			selectionBaseSkills.clear();
+			syncSelectionHistory();
+			endSelectionHistory();
 			return true;
 		}
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1) {
