@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Shift-click skill instances to add them to or remove them from the current selection.
+- Skill selection changes, including marquee selection, can now be undone and redone.
+
 ## 0.6.0
 
 - Added right-click menus to skill library entries and placed instances for editing, copying, and deleting.
