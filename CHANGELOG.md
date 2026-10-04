@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Added right-click menus to skill library entries and placed instances for editing, copying, and deleting.
+- Copying a definition preserves its full settings and creates an ID ending in `_copy`; copied instance selections retain their internal connections.
+- Context-menu deletions are immediate and can be undone; scaled node frames and icons now use a consistent transform.
+
 ## 0.5.0
 
 - Added the ability to change an instance's skill definition while preserving its position and connections, with batch editing for selected instances.

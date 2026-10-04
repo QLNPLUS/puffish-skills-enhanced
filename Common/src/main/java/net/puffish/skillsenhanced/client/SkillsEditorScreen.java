@@ -31,6 +31,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private static final int SIDEBAR_WIDTH = 164;
 	private static final int SIDEBAR_LIST_TOP = 70;
 	private static final int SIDEBAR_ROW_HEIGHT = 38;
+	private static final int CONTEXT_MENU_WIDTH = 144;
+	private static final int CONTEXT_MENU_ROW_HEIGHT = 20;
+	private static final int CONTEXT_MENU_PADDING = 4;
+	private static final int CONTEXT_MENU_HEIGHT = CONTEXT_MENU_PADDING * 2 + CONTEXT_MENU_ROW_HEIGHT * 3;
 	private static final int CANVAS_TOP = 34;
 	private static final int CANVAS_BOTTOM = 32;
 	private static final long HIGHLIGHT_FADE_IN_NANOS = 140_000_000L;
@@ -93,6 +97,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private String hoveredSkill;
 	private int sidebarScroll;
 	private String selectedPaletteDefinition;
+	private ContextMenu contextMenu;
 	private String draggingPaletteDefinition;
 	private double paletteDragStartX;
 	private double paletteDragStartY;
@@ -941,7 +946,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			}
 			var definitionId = definitionIds.get(index);
 			var rowY = SIDEBAR_LIST_TOP + row * SIDEBAR_ROW_HEIGHT;
-			drawDefinitionFrame(context, definitionId, 24, rowY + 18, 0.72f);
+			drawScaledDefinitionFrame(context, definitionId, 24, rowY + 18, 0.72f);
 		}
 		context.draw();
 		matrices.pop();
@@ -952,7 +957,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			}
 			var definitionId = definitionIds.get(index);
 			var rowY = SIDEBAR_LIST_TOP + row * SIDEBAR_ROW_HEIGHT;
-			drawIcon(context, definitionId, 24, rowY + 18, 0.72f);
+			drawScaledIcon(context, definitionId, 24, rowY + 18, 0.72f);
 		}
 		flushRenderBuffers(context);
 		EditorRenderDiagnostics.setCounter("palette_visible",
@@ -961,14 +966,16 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	public void renderExternalOverlays(DrawContext context, int mouseX, int mouseY) {
-		if (draggingPaletteDefinition == null && hoveredSkill == null) {
+		if (contextMenu == null && draggingPaletteDefinition == null && hoveredSkill == null) {
 			return;
 		}
 		flushRenderBuffers(context);
 		var matrices = context.getMatrices();
 		matrices.push();
 		matrices.translate(0.0, 0.0, DRAG_OVERLAY_Z);
-		if (draggingPaletteDefinition != null) {
+		if (contextMenu != null) {
+			drawContextMenu(context, mouseX, mouseY);
+		} else if (draggingPaletteDefinition != null) {
 			drawPaletteDrag(context, mouseX, mouseY);
 		} else if (hoveredSkill != null) {
 			var title = document.getSkillTitle(hoveredSkill);
@@ -1061,8 +1068,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 				context.fill(5, rowY, 6, rowY + 36, accent);
 				context.fill(SIDEBAR_WIDTH - 6, rowY, SIDEBAR_WIDTH - 5, rowY + 36, accent);
 			}
-			drawDefinitionFrame(context, definitionId, 24, rowY + 18, 0.72f);
-			drawIcon(context, definitionId, 24, rowY + 18, 0.72f);
+			drawScaledDefinitionFrame(context, definitionId, 24, rowY + 18, 0.72f);
+			drawScaledIcon(context, definitionId, 24, rowY + 18, 0.72f);
 			var title = textRenderer.trimToWidth(document.getSkillTitle(definitionId), SIDEBAR_WIDTH - 66);
 			context.drawTextWithShadow(textRenderer, EditorLanguage.text(title), 41, rowY + 6, 0xffeeeeee);
 			var idText = textRenderer.trimToWidth(definitionId, SIDEBAR_WIDTH - 66);
@@ -1118,8 +1125,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		context.fill(left, top, left + 152, top + 40, EditorTheme.current().brightArgb());
 		context.fill(left + 1, top + 1, left + 151, top + 39, EditorTheme.current().selectedArgb(0xe6));
 		context.fill(left + 2, top + 2, left + 4, top + 38, EditorTheme.current().lightArgb());
-		drawDefinitionFrame(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
-		drawIcon(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
+		drawScaledDefinitionFrame(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
+		drawScaledIcon(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
 		context.drawTextWithShadow(textRenderer,
 				EditorLanguage.text(textRenderer.trimToWidth(document.getSkillTitle(draggingPaletteDefinition), 102)),
 				left + 42, top + 8, 0xffffffff);
@@ -1306,8 +1313,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			if (hovered) {
 				hoveredSkill = skillId;
 			}
-			drawFrame(context, skillId, pointX, pointY, size);
-			drawIcon(context, skillId, pointX, pointY, size);
+			drawScaledFrame(context, skillId, pointX, pointY, size);
+			drawScaledIcon(context, skillId, pointX, pointY, size);
 		}
 		if (profiling) {
 			EditorRenderDiagnostics.setCounter("skills_total", skillIds.size());
@@ -1462,17 +1469,42 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return Math.max(min, Math.min(max, value));
 	}
 
-	private void drawFrame(DrawContext context, String skillId, int x, int y, float skillSize) {
-		drawFrame(context, document.getFrame(skillId), x, y, skillSize);
+	private void drawFrame(DrawContext context, String skillId, int x, int y) {
+		drawFrame(context, document.getFrame(skillId), x, y);
 	}
 
-	private void drawDefinitionFrame(DrawContext context, String definitionId, int x, int y, float skillSize) {
-		drawFrame(context, document.getFrameByDefinitionId(definitionId), x, y, skillSize);
+	private void drawDefinitionFrame(DrawContext context, String definitionId, int x, int y) {
+		drawFrame(context, document.getFrameByDefinitionId(definitionId), x, y);
 	}
 
-	private void drawFrame(DrawContext context, JsonObject frame, int x, int y, float skillSize) {
-		var halfSize = Math.round(13f * skillSize);
-		var size = halfSize * 2;
+	private void drawScaledFrame(DrawContext context, String skillId, int x, int y, float nodeScale) {
+		drawAtNodeScale(context, x, y, nodeScale, () -> drawFrame(context, skillId, x, y));
+	}
+
+	private void drawScaledDefinitionFrame(DrawContext context, String definitionId, int x, int y, float nodeScale) {
+		drawAtNodeScale(context, x, y, nodeScale, () -> drawDefinitionFrame(context, definitionId, x, y));
+	}
+
+	private void drawScaledIcon(DrawContext context, String skillId, int x, int y, float nodeScale) {
+		drawAtNodeScale(context, x, y, nodeScale, () -> drawIcon(context, skillId, x, y));
+	}
+
+	/** Uses the same node-centered transform for frames and icons to avoid fractional edge misalignment. */
+	private void drawAtNodeScale(DrawContext context, int x, int y, float nodeScale, Runnable render) {
+		var matrices = context.getMatrices();
+		matrices.push();
+		try {
+			matrices.translate(x * (1.0f - nodeScale), y * (1.0f - nodeScale), 0.0f);
+			matrices.scale(nodeScale, nodeScale, 1.0f);
+			render.run();
+		} finally {
+			matrices.pop();
+		}
+	}
+
+	private void drawFrame(DrawContext context, JsonObject frame, int x, int y) {
+		var halfSize = 13;
+		var size = 26;
 		var type = stringAt(frame, "type", "advancement");
 		var darkenFallbackState = previewState == 0 || previewState == 4;
 		if (type.equals("advancement")) {
@@ -1561,7 +1593,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return (color & 0x00ffffff) | (alpha << 24);
 	}
 
-	private void drawIcon(DrawContext context, String skillId, int x, int y, float skillSize) {
+	private void drawIcon(DrawContext context, String skillId, int x, int y) {
 		if (client == null) {
 			return;
 		}
@@ -1574,21 +1606,20 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			var item = Registries.ITEM.getOrEmpty(iconId).orElse(Items.BARRIER);
 			var matrices = context.getMatrices();
 			matrices.push();
-			matrices.translate(x * (1f - skillSize), y * (1f - skillSize), 1f);
-			matrices.scale(skillSize, skillSize, 1f);
-			context.drawItem(new ItemStack(item), x - 8, y - 8);
-			matrices.pop();
+			try {
+				matrices.translate(0.0, 0.0, 1.0);
+				context.drawItem(new ItemStack(item), x - 8, y - 8);
+			} finally {
+				matrices.pop();
+			}
 		} else if (type.equals("effect")) {
 			var effect = Registries.STATUS_EFFECT.getOrEmpty(iconId);
 			effect.ifPresent(statusEffect -> {
 				var sprite = client.getStatusEffectSpriteManager().getSprite(statusEffect);
-				var halfSize = Math.round(9f * skillSize);
-				context.drawSprite(x - halfSize, y - halfSize, 1, halfSize * 2, halfSize * 2, sprite);
+				context.drawSprite(x - 9, y - 9, 1, 18, 18, sprite);
 			});
 		} else if (type.equals("texture")) {
-			var halfSize = Math.round(8f * skillSize);
-			context.drawTexture(iconId, x - halfSize, y - halfSize, 0, 0,
-					halfSize * 2, halfSize * 2, halfSize * 2, halfSize * 2);
+			context.drawTexture(iconId, x - 8, y - 8, 0, 0, 16, 16, 16, 16);
 		}
 	}
 
@@ -1632,8 +1663,163 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return Float.isFinite(size) && size >= 0 ? size : 1f;
 	}
 
+	public boolean isContextMenuOpen() {
+		return contextMenu != null;
+	}
+
+	public boolean dismissContextMenu() {
+		if (contextMenu == null) return false;
+		contextMenu = null;
+		return true;
+	}
+
+	private void openDefinitionContextMenu(String definitionId, double mouseX, double mouseY) {
+		contextMenu = new ContextMenu(ContextMenuTarget.DEFINITION, definitionId, null, List.of(), mouseX, mouseY);
+	}
+
+	private void openSkillContextMenu(String skillId, double mouseX, double mouseY) {
+		var selected = getSelectedSkillIdsSnapshot();
+		if (selected.isEmpty()) selected = List.of(skillId);
+		contextMenu = new ContextMenu(ContextMenuTarget.SKILLS, null, skillId, List.copyOf(selected), mouseX, mouseY);
+	}
+
+	private int contextMenuLeft() {
+		var maxLeft = Math.max(4, width - CONTEXT_MENU_WIDTH - 4);
+		return (int) Math.max(4, Math.min(Math.round(contextMenu.x()), maxLeft));
+	}
+
+	private int contextMenuTop() {
+		var maxTop = Math.max(4, height - CONTEXT_MENU_HEIGHT - 4);
+		return (int) Math.max(4, Math.min(Math.round(contextMenu.y()), maxTop));
+	}
+
+	private int contextMenuActionAt(double mouseX, double mouseY) {
+		if (contextMenu == null) return -1;
+		var left = contextMenuLeft();
+		var top = contextMenuTop();
+		if (mouseX < left || mouseX >= left + CONTEXT_MENU_WIDTH
+				|| mouseY < top + CONTEXT_MENU_PADDING
+				|| mouseY >= top + CONTEXT_MENU_PADDING + CONTEXT_MENU_ROW_HEIGHT * 3) {
+			return -1;
+		}
+		return (int) (mouseY - top - CONTEXT_MENU_PADDING) / CONTEXT_MENU_ROW_HEIGHT;
+	}
+
+	private void drawContextMenu(DrawContext context, int mouseX, int mouseY) {
+		var left = contextMenuLeft();
+		var top = contextMenuTop();
+		var right = left + CONTEXT_MENU_WIDTH;
+		var bottom = top + CONTEXT_MENU_HEIGHT;
+		var theme = EditorTheme.current();
+		context.fill(left + 2, top + 3, right + 2, bottom + 3, 0x99000000);
+		context.fill(left, top, right, bottom, 0xff171b1e);
+		context.fill(left, top, right, top + 1, theme.brightArgb());
+		context.fill(left, top, left + 1, bottom, theme.brightArgb());
+		context.fill(right - 1, top, right, bottom, theme.brightArgb());
+		context.fill(left, bottom - 1, right, bottom, 0xff0d1012);
+		var labels = List.of("编辑", "复制", "删除");
+		for (int index = 0; index < labels.size(); index++) {
+			var rowTop = top + CONTEXT_MENU_PADDING + index * CONTEXT_MENU_ROW_HEIGHT;
+			var hovered = contextMenuActionAt(mouseX, mouseY) == index;
+			context.fill(left + 3, rowTop, right - 3, rowTop + CONTEXT_MENU_ROW_HEIGHT - 1,
+					hovered ? theme.selectedArgb(0xff) : 0xff252b34);
+			context.drawTextWithShadow(textRenderer, EditorLanguage.text(labels.get(index)), left + 10, rowTop + 6,
+					hovered ? theme.lightArgb() : 0xffeeeeee);
+		}
+	}
+
+	private void executeContextMenuAction(int action, double mouseX, double mouseY) {
+		var menu = contextMenu;
+		dismissContextMenu();
+		if (menu == null || action < 0 || action > 2) return;
+		if (menu.target() == ContextMenuTarget.DEFINITION) {
+			switch (action) {
+				case 0 -> editDefinition(menu.definitionId());
+				case 1 -> copyDefinition(menu.definitionId());
+				case 2 -> deleteDefinition(menu.definitionId());
+				default -> { }
+			}
+			return;
+		}
+
+		selectedSkills.clear();
+		selectedSkills.addAll(menu.skillIds());
+		switch (action) {
+			case 0 -> openSkillProperties(menu.skillId());
+			case 1 -> {
+				cursorMouseX = mouseX;
+				cursorMouseY = mouseY;
+				cursorOverCanvas = inCanvas(mouseX, mouseY);
+				copySelectedSkills();
+				if (!copiedSkills.isEmpty()) pasteCopiedSkills();
+			}
+			case 2 -> {
+				if (menu.skillIds().size() == 1) {
+					deleteSkillInstance(menu.skillIds().get(0));
+				} else {
+					deleteSelectedSkills();
+				}
+			}
+			default -> { }
+		}
+	}
+
+	private void copyDefinition(String definitionId) {
+		var definition = document.getDefinitions().getAsJsonObject(definitionId);
+		if (definition == null) {
+			status = "技能定义已不存在：" + definitionId;
+			return;
+		}
+		var copyId = (String) null;
+		document.beginUndoableEdit();
+		try {
+			copyId = document.addDefinitionFromSnapshot(definitionId + "_copy", definition);
+		} finally {
+			document.endUndoableEdit();
+		}
+		if (copyId != null) {
+			selectedPaletteDefinition = copyId;
+			status = "已复制技能定义 " + definitionId + " → " + copyId;
+		}
+	}
+
+	private void deleteDefinition(String definitionId) {
+		if (!document.getDefinitions().has(definitionId)) {
+			status = "技能定义已不存在：" + definitionId;
+			return;
+		}
+		var removedInstances = 0;
+		document.beginUndoableEdit();
+		try {
+			removedInstances = document.removeDefinition(definitionId);
+		} finally {
+			document.endUndoableEdit();
+		}
+		var existingSkills = document.getSkillIdsSnapshot();
+		selectedSkills.retainAll(existingSkills);
+		selectionBaseSkills.retainAll(existingSkills);
+		groupDragStartPositions.keySet().retainAll(existingSkills);
+		if (definitionId.equals(selectedPaletteDefinition)) selectedPaletteDefinition = null;
+		if (definitionId.equals(highlightedDefinition)) highlightedDefinition = null;
+		if (definitionId.equals(draggingPaletteDefinition)) draggingPaletteDefinition = null;
+		status = "已删除技能定义 " + definitionId + "，同时删除了 " + removedInstances + " 个实例及相关连线";
+	}
+
 	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		if (contextMenu != null) {
+			if (button == GLFW.GLFW_MOUSE_BUTTON_1) {
+				var action = contextMenuActionAt(mouseX, mouseY);
+				if (action >= 0) {
+					executeContextMenuAction(action, mouseX, mouseY);
+				} else {
+					dismissContextMenu();
+				}
+			} else {
+				dismissContextMenu();
+			}
+			return true;
+		}
 		if (super.mouseClicked(mouseX, mouseY, button)) {
 			return true;
 		}
@@ -1644,6 +1830,14 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			}
 			var definitionId = document.getDefinitionIds().get(rowIndex);
 			var rowY = SIDEBAR_LIST_TOP + (int) (mouseY - SIDEBAR_LIST_TOP) / SIDEBAR_ROW_HEIGHT * SIDEBAR_ROW_HEIGHT;
+			if (button == GLFW.GLFW_MOUSE_BUTTON_2) {
+				selectedPaletteDefinition = definitionId;
+				draggingPaletteDefinition = null;
+				paletteDragMoved = false;
+				lastPaletteClickDefinition = null;
+				openDefinitionContextMenu(definitionId, mouseX, mouseY);
+				return true;
+			}
 			var onEditButton = mouseX >= SIDEBAR_WIDTH - 32 && mouseX < SIDEBAR_WIDTH - 10
 					&& mouseY >= rowY + 9 && mouseY < rowY + 31;
 			if (!externalChrome && button == GLFW.GLFW_MOUSE_BUTTON_1 && onEditButton) {
@@ -1779,7 +1973,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 					selectedSkills.clear();
 					selectedSkills.add(skillId);
 				}
-				openSkillProperties(skillId);
+				openSkillContextMenu(skillId, mouseX, mouseY);
 				return true;
 			}
 		}
@@ -1911,6 +2105,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			EditorRenderDiagnostics.toggle();
 			return true;
 		}
+		if (contextMenu != null) {
+			if (keyCode == GLFW.GLFW_KEY_ESCAPE) dismissContextMenu();
+			return true;
+		}
 		if (EditorHistoryShortcuts.hasControlModifier(modifiers)) {
 			if (keyCode == GLFW.GLFW_KEY_C) {
 				copySelectedSkills();
@@ -1939,6 +2137,9 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 
 	private record ClipboardSkill(String sourceId, JsonObject data, String definitionId, JsonObject definition) { }
 	private record PreparedClipboardSkill(ClipboardSkill skill, String definitionId) { }
+	private enum ContextMenuTarget { DEFINITION, SKILLS }
+	private record ContextMenu(ContextMenuTarget target, String definitionId, String skillId,
+			List<String> skillIds, double x, double y) { }
 
 	private static Identifier identifier(String value) {
 		try {

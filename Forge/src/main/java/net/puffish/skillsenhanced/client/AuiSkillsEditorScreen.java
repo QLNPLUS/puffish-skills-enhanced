@@ -199,6 +199,10 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 			EditorRenderDiagnostics.toggle();
 			return true;
 		}
+		if (canvas.isContextMenuOpen()) {
+			if (keyCode == GLFW.GLFW_KEY_ESCAPE) canvas.dismissContextMenu();
+			return true;
+		}
 		if (EditorHistoryShortcuts.hasControlModifier(modifiers)
 				&& (keyCode == GLFW.GLFW_KEY_C || keyCode == GLFW.GLFW_KEY_V)) {
 			canvas.keyPressed(keyCode, scanCode, modifiers);
@@ -389,6 +393,23 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		var overCategoryMenu = insideCategoryMenu(x, y);
 		if (categoryMenuOpen && !overCategoryMenu && !"toggle-category-menu".equals(action)) {
 			setCategoryMenuOpen(false, getLinkedDocument());
+		}
+		if (canvas.isContextMenuOpen()) {
+			event.preventDefault();
+			canvas.mouseClicked(x, y, mouse.button);
+			graphInputCaptured = false;
+			var page = getLinkedDocument();
+			if (page != null) {
+				populateDefinitionRows(page);
+				refreshLabels(page);
+			}
+			return;
+		}
+		if (mouse.button == GLFW.GLFW_MOUSE_BUTTON_2 && !overCategoryMenu && insideEditorInput(x, y)) {
+			event.preventDefault();
+			canvas.mouseClicked(x, y, mouse.button);
+			graphInputCaptured = false;
+			return;
 		}
 		if (mouse.button == GLFW.GLFW_MOUSE_BUTTON_1 && dispatchScaleOrFooterActionAt(x, y, action)) {
 			event.preventDefault();
