@@ -11,6 +11,7 @@ import net.minecraft.client.gui.screen.Screen;
 import net.puffish.skillsenhanced.editor.EditorDocument;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /** AUI chrome around the existing Minecraft-native skill graph renderer and editor actions. */
@@ -21,6 +22,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 	private final EditorDocument document;
 	private final Consumer<EditorDocument> saveHandler;
 	private final CategoryActions categoryActions;
+	private final BooleanSupplier confirmInstanceDeletion;
 	private final SkillsEditorScreen canvas;
 	private boolean graphInputCaptured;
 	private Document boundDocument;
@@ -42,22 +44,34 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 	private String lastHighlightOpacity;
 
 	public AuiSkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler, CategoryActions categoryActions) {
-		this(document, saveHandler, categoryActions, null);
+		this(document, saveHandler, categoryActions, () -> false);
+	}
+
+	public AuiSkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler,
+			CategoryActions categoryActions, BooleanSupplier confirmInstanceDeletion) {
+		this(document, saveHandler, categoryActions, null, false, confirmInstanceDeletion);
 	}
 
 	private AuiSkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler,
 			CategoryActions categoryActions, SkillsEditorScreen existingCanvas) {
-		this(document, saveHandler, categoryActions, existingCanvas, false);
+		this(document, saveHandler, categoryActions, existingCanvas, false, () -> false);
 	}
 
 	private AuiSkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler,
 			CategoryActions categoryActions, SkillsEditorScreen existingCanvas, boolean fadeIn) {
+		this(document, saveHandler, categoryActions, existingCanvas, fadeIn, () -> false);
+	}
+
+	private AuiSkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler,
+			CategoryActions categoryActions, SkillsEditorScreen existingCanvas, boolean fadeIn,
+			BooleanSupplier confirmInstanceDeletion) {
 		super("screens/skills_editor.html");
 		this.document = document;
 		this.saveHandler = saveHandler;
 		this.categoryActions = categoryActions;
+		this.confirmInstanceDeletion = confirmInstanceDeletion == null ? () -> false : confirmInstanceDeletion;
 		this.canvas = existingCanvas == null
-				? new SkillsEditorScreen(document, saveHandler, true, categoryActions)
+				? new SkillsEditorScreen(document, saveHandler, true, categoryActions, this.confirmInstanceDeletion)
 				: existingCanvas;
 		if (fadeIn) {
 			themeTransitionPhase = 2;
@@ -74,7 +88,8 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		var page = getLinkedDocument();
 		if (page == null) {
 			canvas.prepareExternalScreen(client, width, height, this);
-			MinecraftClient.getInstance().setScreen(new SkillsEditorScreen(document, saveHandler, false, categoryActions));
+			MinecraftClient.getInstance().setScreen(new SkillsEditorScreen(document, saveHandler, false, categoryActions,
+					confirmInstanceDeletion));
 			return;
 		}
 		prepareCanvasViewport(page, client);
@@ -352,7 +367,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		if (themeTransitionPhase == 1) {
 			canvas.selectTheme(pendingThemeId);
 			MinecraftClient.getInstance().setScreen(
-					new AuiSkillsEditorScreen(document, saveHandler, categoryActions, canvas, true));
+					new AuiSkillsEditorScreen(document, saveHandler, categoryActions, canvas, true, confirmInstanceDeletion));
 		} else {
 			themeTransitionPhase = 0;
 			pendingThemeId = null;

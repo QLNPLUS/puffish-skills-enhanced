@@ -22,6 +22,7 @@ public final class SkillPropertiesScreen extends Screen implements EditorHistory
 	private TextFieldWidget skillIdField;
 	private TextFieldWidget xField;
 	private TextFieldWidget yField;
+	private String skillDefinitionSelection;
 	private TextFieldWidget definitionIdField;
 	private TextFieldWidget titleField;
 	private TextFieldWidget descriptionField;
@@ -34,7 +35,6 @@ public final class SkillPropertiesScreen extends Screen implements EditorHistory
 	private TextFieldWidget requiredExclusionsField;
 	private String iconType;
 	private boolean isRoot;
-	private boolean deleteArmed;
 	private boolean deleteDefinitionArmed;
 	private String error = "";
 
@@ -91,26 +91,35 @@ public final class SkillPropertiesScreen extends Screen implements EditorHistory
 		skillIdField = addDrawableChild(field(fieldX, 76, 164, skillId));
 		xField = addDrawableChild(field(fieldX, 102, 164, Integer.toString(document.getSkillX(skillId))));
 		yField = addDrawableChild(field(fieldX, 128, 164, Integer.toString(document.getSkillY(skillId))));
+		var definitionIds = document.getDefinitionIds();
+		skillDefinitionSelection = document.getSkillDefinitionId(skillId);
+		var definitionSelector = ButtonWidget.builder(
+				EditorLanguage.text("引用定义: " + skillDefinitionSelection), button -> {
+					if (definitionIds.isEmpty()) return;
+					var selectedIndex = definitionIds.indexOf(skillDefinitionSelection);
+					skillDefinitionSelection = definitionIds.get((selectedIndex + 1) % definitionIds.size());
+					button.setMessage(EditorLanguage.text("引用定义: " + skillDefinitionSelection));
+				}).dimensions(fieldX, 154, 164, 20).build();
+		if (definitionIds.isEmpty()) definitionSelector.active = false;
+		addDrawableChild(definitionSelector);
 		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(isRoot ? "根技能: 是" : "根技能: 否"), button -> {
 			isRoot = !isRoot;
 			button.setMessage(EditorLanguage.text(isRoot ? "根技能: 是" : "根技能: 否"));
-		}).dimensions(left, 158, 250, 20).build());
+		}).dimensions(left, 182, 250, 20).build());
+		if (parent.getSelectedSkillCount() > 1) {
+			var selectedCount = parent.getSelectedSkillCount();
+			addDrawableChild(ButtonWidget.builder(EditorLanguage.text("将定义应用到选中 " + selectedCount + " 个实例"), button -> {
+				if (parent.applyDefinitionToSelectedSkills(skillDefinitionSelection)) error = "";
+			}).dimensions(left, 208, 250, 20).build());
+		}
 		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("复制技能实例"), button -> duplicateSkill())
-				.dimensions(left, 190, 120, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(deleteArmed ? "再次确认删除" : "删除实例"), button -> {
-			if (!deleteArmed) {
-				deleteArmed = true;
-				button.setMessage(EditorLanguage.text("再次确认删除"));
-			} else {
-				document.removeSkill(skillId);
-				parent.setStatus("已删除技能实例 " + skillId);
-				returnToParent();
-			}
-		}).dimensions(left + 130, 190, 120, 20).build());
+				.dimensions(left, 238, 120, 20).build());
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("删除实例"), button -> parent.requestDeleteSkillInstance(skillId, this))
+				.dimensions(left + 130, 238, 120, 20).build());
 		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存实例设置"), button -> save())
-				.dimensions(left, 222, 120, 20).build());
+				.dimensions(left, 270, 120, 20).build());
 		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("返回技能树"), button -> returnToParent())
-				.dimensions(left + 130, 222, 120, 20).build());
+				.dimensions(left + 130, 270, 120, 20).build());
 	}
 
 	private void initDefinitionTab(int left, int fieldX) {
@@ -205,11 +214,23 @@ public final class SkillPropertiesScreen extends Screen implements EditorHistory
 		try {
 			var x = Integer.parseInt(xField.getText().trim());
 			var y = Integer.parseInt(yField.getText().trim());
+			var targetDefinition = skillDefinitionSelection;
+			if (!document.getDefinitions().has(targetDefinition)) {
+				throw new IllegalArgumentException("技能定义不存在：" + targetDefinition);
+			}
 			var previousId = skillId;
-			skillId = document.renameSkill(previousId, skillIdField.getText());
-			parent.onSkillRenamed(previousId, skillId);
-			document.moveSkill(skillId, x, y);
-			document.setRoot(skillId, isRoot);
+			document.beginUndoableEdit();
+			try {
+				skillId = document.renameSkill(previousId, skillIdField.getText());
+				parent.onSkillRenamed(previousId, skillId);
+				document.moveSkill(skillId, x, y);
+				document.setRoot(skillId, isRoot);
+				document.setSkillDefinition(skillId, targetDefinition);
+			} finally {
+				document.endUndoableEdit();
+			}
+			definitionId = targetDefinition;
+			iconType = document.getIconTypeByDefinitionId(definitionId);
 			skillIdField.setText(skillId);
 			error = "";
 			return true;
@@ -323,10 +344,11 @@ public final class SkillPropertiesScreen extends Screen implements EditorHistory
 			label(context, "实例 ID", 83);
 			label(context, "X 坐标", 109);
 			label(context, "Y 坐标", 135);
-			var reference = textRenderer.trimToWidth("引用定义: " + document.getSkillDefinitionId(skillId), 300);
-			context.drawTextWithShadow(textRenderer, EditorLanguage.text(reference), width / 2 - 150, 248, 0xffaeb7c2);
+			label(context, "引用定义 ID", 161);
+			context.drawTextWithShadow(textRenderer, EditorLanguage.text("点击引用定义按钮切换已有定义；批选时可应用到所有选中实例"),
+					width / 2 - 150, 300, 0xffaeb7c2);
 			context.drawTextWithShadow(textRenderer, EditorLanguage.text("坐标为整数；按住 Shift 拖动可取消 16 格吸附"),
-					width / 2 - 150, 258, 0xffaeb7c2);
+					width / 2 - 150, 310, 0xffaeb7c2);
 		} else {
 			label(context, "定义 ID", 83);
 			label(context, "标题", 109);

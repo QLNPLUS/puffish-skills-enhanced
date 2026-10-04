@@ -41,6 +41,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private final EditorDocument document;
 	private final Consumer<EditorDocument> saveHandler;
 	private final CategoryActions categoryActions;
+	private final BooleanSupplier confirmInstanceDeletion;
 	private final SkillConnectionRenderer connectionRenderer = new SkillConnectionRenderer();
 	private final boolean externalChrome;
 	private Screen returnScreen;
@@ -114,11 +115,17 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 
 	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler, boolean externalChrome,
 			CategoryActions categoryActions) {
+		this(document, saveHandler, externalChrome, categoryActions, () -> false);
+	}
+
+	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler, boolean externalChrome,
+			CategoryActions categoryActions, BooleanSupplier confirmInstanceDeletion) {
 		super(EditorLanguage.text("技能树编辑器"));
 		this.document = document;
 		this.saveHandler = saveHandler;
 		this.externalChrome = externalChrome;
 		this.categoryActions = categoryActions;
+		this.confirmInstanceDeletion = confirmInstanceDeletion == null ? () -> false : confirmInstanceDeletion;
 		this.returnScreen = this;
 		this.selectedCategory = qualifiedCategory(document.getNamespace(), document.getCategoryId());
 		this.savedSnapshot = document.toJson();
@@ -272,6 +279,82 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return (int) selectedSkills.stream().filter(document.getSkills()::has).count();
 	}
 
+	public List<String> getSelectedSkillIdsSnapshot() {
+		return selectedSkills.stream().filter(document.getSkills()::has).toList();
+	}
+
+	public boolean applyDefinitionToSelectedSkills(String definitionId) {
+		var targetDefinition = definitionId == null ? "" : definitionId.trim();
+		if (targetDefinition.isEmpty() || !document.getDefinitions().has(targetDefinition)) {
+			status = "技能定义不存在：" + targetDefinition;
+			return false;
+		}
+		var selected = getSelectedSkillIdsSnapshot();
+		if (selected.isEmpty()) {
+			status = "请先选中一个或多个技能实例";
+			return false;
+		}
+		document.beginUndoableEdit();
+		try {
+			for (var skillId : selected) {
+				document.setSkillDefinition(skillId, targetDefinition);
+			}
+		} finally {
+			document.endUndoableEdit();
+		}
+		status = "已将 " + selected.size() + " 个技能实例的定义更换为 " + targetDefinition + "；坐标和连线已保留";
+		return true;
+	}
+
+	public void requestDeleteSkillInstance(String skillId, Screen confirmationReturnScreen) {
+		endSkillDragHistory();
+		if (!document.getSkills().has(skillId)) {
+			status = "技能实例已不存在：" + skillId;
+			return;
+		}
+		if (!confirmInstanceDeletion.getAsBoolean()) {
+			deleteSkillInstance(skillId);
+			if (client != null) client.setScreen(returnScreen);
+			return;
+		}
+		var dialog = createExternalForm("deleteSkillConfirm",
+				new Class<?>[]{SkillsEditorScreen.class, String.class, Screen.class},
+				this, skillId, confirmationReturnScreen);
+		if (dialog != null) {
+			openScreen(dialog);
+			return;
+		}
+		if (client == null) return;
+		var confirmation = new ConfirmScreen(confirmed -> {
+			client.setScreen(confirmed ? returnScreen : confirmationReturnScreen);
+			if (confirmed) deleteSkillInstance(skillId);
+		}, EditorLanguage.text("删除技能实例"),
+				EditorLanguage.text("确认删除技能实例 " + skillId + " 及其相关连线？未被其他实例引用的定义也会一并移除。"),
+				EditorLanguage.text("删除"), EditorLanguage.text("取消"));
+		openScreen(confirmation);
+	}
+
+	public void deleteSkillInstance(String skillId) {
+		endSkillDragHistory();
+		if (!document.getSkills().has(skillId)) return;
+		document.beginUndoableEdit();
+		try {
+			document.removeSkill(skillId);
+		} finally {
+			document.endUndoableEdit();
+		}
+		selectedSkills.remove(skillId);
+		selectionBaseSkills.remove(skillId);
+		groupDragStartPositions.remove(skillId);
+		if (skillId.equals(firstConnectionSkill)) firstConnectionSkill = null;
+		if (skillId.equals(hoveredSkill)) hoveredSkill = null;
+		status = "已删除技能实例 " + skillId + " 及相关连线";
+	}
+
+	public void returnToEditor() {
+		if (client != null) client.setScreen(returnScreen);
+	}
+
 	public void deleteSelectedSkills() {
 		document.beginUndoableEdit();
 		try {
@@ -309,6 +392,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		var selectedCount = getSelectedSkillCount();
 		if (selectedCount == 0) {
 			status = "请先框选一个或多个技能实例，再按 Delete 删除";
+			return;
+		}
+		if (!confirmInstanceDeletion.getAsBoolean()) {
+			deleteSelectedSkills();
 			return;
 		}
 		var dialog = createExternalForm("deleteSelectionConfirm",
@@ -1688,6 +1775,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 				}
 			}
 			if (skillId != null) {
+				if (!selectedSkills.contains(skillId)) {
+					selectedSkills.clear();
+					selectedSkills.add(skillId);
+				}
 				openSkillProperties(skillId);
 				return true;
 			}

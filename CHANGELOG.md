@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- Added the ability to change an instance's skill definition while preserving its position and connections, with batch editing for selected instances.
+- Instance deletion is now immediate by default and remains undoable; a client setting can enable confirmation dialogs.
+
 ## 0.4.0
 
 - Added an optional F8 render diagnostics HUD and a stage-by-stage performance report.

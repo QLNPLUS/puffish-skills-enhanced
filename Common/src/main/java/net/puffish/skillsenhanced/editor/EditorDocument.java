@@ -385,6 +385,18 @@ public final class EditorDocument {
 		return stringAt(skills.getAsJsonObject(id), "definition", id);
 	}
 
+	/** Changes only the definition reference; instance coordinates and connections remain untouched. */
+	public void setSkillDefinition(String skillId, String definitionId) {
+		var skill = skills.getAsJsonObject(skillId);
+		if (skill == null) {
+			throw new IllegalArgumentException("技能实例不存在：" + skillId);
+		}
+		if (definitionId == null || !definitions.has(definitionId)) {
+			throw new IllegalArgumentException("技能定义不存在：" + definitionId);
+		}
+		skill.addProperty("definition", definitionId);
+	}
+
 	public String getSkillTitle(String id) {
 		var definition = definitions.getAsJsonObject(getSkillDefinitionId(id));
 		return definition == null ? id : stringAt(definition, "title", id);

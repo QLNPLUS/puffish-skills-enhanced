@@ -4,6 +4,7 @@ import com.google.gson.JsonParser;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.text.Text;
+import net.puffish.skillsenhanced.ForgeClientConfig;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraftforge.fml.ModList;
 import net.puffish.skillsenhanced.editor.EditorDocument;
@@ -13,6 +14,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 public final class ForgeClientHooks {
@@ -46,9 +48,10 @@ public final class ForgeClientHooks {
 		try {
 			var document = EditorDocument.fromJson(json);
 			var client = MinecraftClient.getInstance();
-			var auiScreen = ModList.get().isLoaded("apricityui") ? createAuiScreen(document) : null;
+			BooleanSupplier confirmDeletion = ForgeClientConfig.CONFIRM_INSTANCE_DELETION::get;
+			var auiScreen = ModList.get().isLoaded("apricityui") ? createAuiScreen(document, confirmDeletion) : null;
 			client.setScreen(auiScreen != null ? auiScreen
-					: new SkillsEditorScreen(document, SkillsEditorNetwork::save, false, CATEGORY_ACTIONS));
+					: new SkillsEditorScreen(document, SkillsEditorNetwork::save, false, CATEGORY_ACTIONS, confirmDeletion));
 			SkillsEditorNetwork.requestCategories();
 		} catch (RuntimeException exception) {
 			var client = MinecraftClient.getInstance();
@@ -99,11 +102,13 @@ public final class ForgeClientHooks {
 		});
 	}
 
-	private static Screen createAuiScreen(EditorDocument document) {
+	private static Screen createAuiScreen(EditorDocument document, BooleanSupplier confirmDeletion) {
 		try {
 			var screenClass = Class.forName(AUI_SCREEN, true, ForgeClientHooks.class.getClassLoader());
-			var constructor = screenClass.getConstructor(EditorDocument.class, Consumer.class, CategoryActions.class);
-			return (Screen) constructor.newInstance(document, (Consumer<EditorDocument>) SkillsEditorNetwork::save, CATEGORY_ACTIONS);
+			var constructor = screenClass.getConstructor(EditorDocument.class, Consumer.class, CategoryActions.class,
+					BooleanSupplier.class);
+			return (Screen) constructor.newInstance(document, (Consumer<EditorDocument>) SkillsEditorNetwork::save,
+					CATEGORY_ACTIONS, confirmDeletion);
 		} catch (ReflectiveOperationException | LinkageError exception) {
 			var cause = exception instanceof InvocationTargetException invocation && invocation.getCause() != null
 					? invocation.getCause() : exception;

@@ -16,7 +16,6 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 	private boolean instanceTab = true;
 	private String iconType;
 	private boolean root;
-	private boolean deleteArmed;
 	private boolean deleteDefinitionArmed;
 
 	AuiSkillPropertiesScreen(EditorDocument editor, String skillId, SkillsEditorScreen canvas, Screen returnScreen, boolean nodeMode) {
@@ -49,11 +48,19 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 					.append(field("instance-id", "实例 ID", skillId))
 					.append(field("instance-x", "X 坐标", Integer.toString(editor.getSkillX(skillId))))
 					.append(field("instance-y", "Y 坐标", Integer.toString(editor.getSkillY(skillId))))
+					.append(definitionReferenceField())
 					.append("<div class=\"button-row\">")
 					.append(button("toggle-root", "根技能: " + yesNo(root), "", "root-toggle"))
 					.append(button("duplicate", "复制实例", "", ""))
-					.append(button("delete", deleteArmed ? "再次确认删除" : "删除实例", "danger", "delete-skill"))
-					.append("</div><p class=\"hint\">实例 ID 在技能树中唯一；复制会创建共用同一技能定义的新节点。</p>");
+					.append(button("delete", "删除实例", "danger", "delete-skill"))
+					.append("</div>");
+			if (canvas.getSelectedSkillCount() > 1) {
+				content.append("<div class=\"button-row\">")
+						.append(button("apply-selected-definition", "将定义应用到选中 "
+								+ canvas.getSelectedSkillCount() + " 个实例", "", ""))
+						.append("</div>");
+			}
+			content.append("<p class=\"hint\">实例 ID 在技能树中唯一；复制会创建共用同一技能定义的新节点。输入已有定义 ID 可替换定义而保留坐标与连线。</p>");
 		} else {
 			content.append("<div class=\"form-columns compact-properties-form\"><div class=\"form-column\"><div class=\"section-title\">技能定义 · 标题和图标</div>")
 					.append(field("definition-id", "定义 ID", definitionId))
@@ -79,6 +86,17 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 
 	private String tabButton(String action, String label, boolean selected) {
 		return button(action, label + (selected ? " ·" : ""), selected ? "primary" : "", "");
+	}
+
+	private String definitionReferenceField() {
+		var html = new StringBuilder("<div class=\"field-row\"><label class=\"field-label\" for=\"instance-definition\">引用定义 ID</label>")
+				.append("<input class=\"field-input\" id=\"instance-definition\" type=\"text\" list=\"instance-definition-options\" value=\"")
+				.append(escapeHtml(editor.getSkillDefinitionId(skillId))).append("\"></div>")
+				.append("<datalist id=\"instance-definition-options\">");
+		for (var definitionId : editor.getDefinitionIds()) {
+			html.append("<option value=\"").append(escapeHtml(definitionId)).append("\"></option>");
+		}
+		return html.append("</datalist>").toString();
 	}
 
 	private String iconField() {
@@ -107,6 +125,8 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 			}
 			case "duplicate" -> duplicate(page);
 			case "delete" -> delete(page);
+			case "apply-selected-definition" -> canvas.applyDefinitionToSelectedSkills(
+					value(page, "instance-definition", editor.getSkillDefinitionId(skillId)));
 			case "delete-definition" -> deleteDefinition(page);
 			case "cycle-icon" -> {
 				iconType = switch (iconType) { case "item" -> "effect"; case "effect" -> "texture"; default -> "item"; };
@@ -152,11 +172,18 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 		try {
 			var x = Integer.parseInt(value(page, "instance-x", "0").trim());
 			var y = Integer.parseInt(value(page, "instance-y", "0").trim());
+			var targetDefinition = value(page, "instance-definition", editor.getSkillDefinitionId(skillId)).trim();
+			if (!editor.getDefinitions().has(targetDefinition)) {
+				throw new IllegalArgumentException("技能定义不存在：" + targetDefinition);
+			}
 			var previousId = skillId;
 			skillId = editor.renameSkill(previousId, value(page, "instance-id", previousId));
 			canvas.onSkillRenamed(previousId, skillId);
 			editor.moveSkill(skillId, x, y);
 			editor.setRoot(skillId, root);
+			editor.setSkillDefinition(skillId, targetDefinition);
+			definitionId = targetDefinition;
+			iconType = editor.getIconTypeByDefinitionId(definitionId);
 			return true;
 		} catch (NumberFormatException exception) {
 			setError(page, "X 和 Y 坐标必须是整数。");
@@ -215,14 +242,7 @@ final class AuiSkillPropertiesScreen extends AuiEditorFormScreen {
 	}
 
 	private void delete(Document page) {
-		if (!deleteArmed) {
-			deleteArmed = true;
-			setText(page, "delete-skill", "再次确认删除");
-			return;
-		}
-		editor.removeSkill(skillId);
-		canvas.setStatus("已删除技能实例 " + skillId);
-		back();
+		canvas.requestDeleteSkillInstance(skillId, this);
 	}
 
 	private void deleteDefinition(Document page) {
