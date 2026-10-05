@@ -1037,7 +1037,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			}
 			var definitionId = definitionIds.get(index);
 			var rowY = SIDEBAR_LIST_TOP + row * SIDEBAR_ROW_HEIGHT;
-			drawScaledIcon(context, definitionId, 24, rowY + 18, 0.72f);
+			drawScaledDefinitionIcon(context, definitionId, 24, rowY + 18, 0.72f);
 		}
 		flushRenderBuffers(context);
 		EditorRenderDiagnostics.setCounter("palette_visible",
@@ -1149,7 +1149,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 				context.fill(SIDEBAR_WIDTH - 6, rowY, SIDEBAR_WIDTH - 5, rowY + 36, accent);
 			}
 			drawScaledDefinitionFrame(context, definitionId, 24, rowY + 18, 0.72f);
-			drawScaledIcon(context, definitionId, 24, rowY + 18, 0.72f);
+			drawScaledDefinitionIcon(context, definitionId, 24, rowY + 18, 0.72f);
 			var title = textRenderer.trimToWidth(document.getSkillTitle(definitionId), SIDEBAR_WIDTH - 66);
 			context.drawTextWithShadow(textRenderer, EditorLanguage.text(title), 41, rowY + 6, 0xffeeeeee);
 			var idText = textRenderer.trimToWidth(definitionId, SIDEBAR_WIDTH - 66);
@@ -1211,7 +1211,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		context.fill(left + 1, top + 1, left + 151, top + 39, EditorTheme.current().selectedArgb(0xe6));
 		context.fill(left + 2, top + 2, left + 4, top + 38, EditorTheme.current().lightArgb());
 		drawScaledDefinitionFrame(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
-		drawScaledIcon(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
+		drawScaledDefinitionIcon(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
 		context.drawTextWithShadow(textRenderer,
 				EditorLanguage.text(textRenderer.trimToWidth(document.getSkillTitle(draggingPaletteDefinition), 102)),
 				left + 42, top + 8, 0xffffffff);
@@ -1576,6 +1576,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		drawAtNodeScale(context, x, y, nodeScale, () -> drawIcon(context, skillId, x, y));
 	}
 
+	private void drawScaledDefinitionIcon(DrawContext context, String definitionId, int x, int y, float nodeScale) {
+		drawAtNodeScale(context, x, y, nodeScale, () -> drawDefinitionIcon(context, definitionId, x, y));
+	}
+
 	/** Uses the same node-centered transform for frames and icons to avoid fractional edge misalignment. */
 	private void drawAtNodeScale(DrawContext context, int x, int y, float nodeScale, Runnable render) {
 		var matrices = context.getMatrices();
@@ -1681,11 +1685,19 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	private void drawIcon(DrawContext context, String skillId, int x, int y) {
+		drawResolvedIcon(context, document.getIconType(skillId), document.getIconValue(skillId), x, y);
+	}
+
+	private void drawDefinitionIcon(DrawContext context, String definitionId, int x, int y) {
+		drawResolvedIcon(context, document.getIconTypeByDefinitionId(definitionId),
+				document.getIconValueByDefinitionId(definitionId), x, y);
+	}
+
+	private void drawResolvedIcon(DrawContext context, String type, String iconValue, int x, int y) {
 		if (client == null) {
 			return;
 		}
-		var type = document.getIconType(skillId);
-		var iconId = identifier(document.getIconValue(skillId));
+		var iconId = identifier(iconValue);
 		if (iconId == null) {
 			iconId = Identifier.of("minecraft", "book");
 		}
