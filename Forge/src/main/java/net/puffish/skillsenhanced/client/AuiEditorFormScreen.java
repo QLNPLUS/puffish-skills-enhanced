@@ -52,6 +52,9 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 		applyTheme(getLinkedDocument());
 		if (overlayParent != null) {
 			EditorOverlayNavigation.renderBehind(overlayParent, context, mouseX, mouseY, delta, width, height);
+			if (overlayParent instanceof AuiEditorFormScreen) {
+				renderNestedOverlayBarrier(context);
+			}
 		}
 		var matrices = context.getMatrices();
 		matrices.push();
@@ -66,6 +69,18 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 		}
 		if (!EditorOverlayNavigation.isRenderingBehind()) {
 			EditorRenderDiagnostics.renderOverlay(context, textRenderer, 8, 8, width);
+		}
+	}
+
+	private void renderNestedOverlayBarrier(DrawContext context) {
+		var matrices = context.getMatrices();
+		matrices.push();
+		try {
+			matrices.translate(0.0, 0.0, documentZ() - 1.0f);
+			context.fill(0, 0, width, height, 0x00000000);
+			context.draw();
+		} finally {
+			matrices.pop();
 		}
 	}
 
