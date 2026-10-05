@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- Arrow keys move selected skill instances by one coordinate unit, and Ctrl+S saves without reloading resources.
+- Shift-click selection changes are applied on release; Shift-drag keeps the selection and precisely moves instances.
+- Deleting the last instance now preserves its reusable skill definition.
+- Split saving, saving with a resource reload, and reloading resources into separate actions.
+
 ## 0.7.0
 
 - Shift-click skill instances to add them to or remove them from the current selection.

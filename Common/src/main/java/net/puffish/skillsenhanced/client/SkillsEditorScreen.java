@@ -2266,6 +2266,28 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return true;
 	}
 
+	private boolean nudgeSelectedSkills(int deltaX, int deltaY) {
+		if (selectedSkills.isEmpty() || connectionMode || draggingSkill != null || skillDragHistoryActive
+				|| pendingShiftClickSkill != null || selectingSkills || selectionHistoryActive || draggingCanvas) {
+			return false;
+		}
+		var skillIds = getSelectedSkillIdsSnapshot();
+		if (skillIds.isEmpty()) {
+			return false;
+		}
+		document.beginUndoableEdit();
+		try {
+			for (var skillId : skillIds) {
+				document.moveSkill(skillId, document.getSkillX(skillId) + deltaX,
+						document.getSkillY(skillId) + deltaY);
+			}
+		} finally {
+			document.endUndoableEdit();
+		}
+		status = "已移动选中技能实例";
+		return true;
+	}
+
 	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
 		if (keyCode == GLFW.GLFW_KEY_F8) {
@@ -2277,6 +2299,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			return true;
 		}
 		if (EditorHistoryShortcuts.hasControlModifier(modifiers)) {
+			if (keyCode == GLFW.GLFW_KEY_S) {
+				saveOnlyFromExternalUi();
+				return true;
+			}
 			if (keyCode == GLFW.GLFW_KEY_C) {
 				copySelectedSkills();
 				return true;
@@ -2298,6 +2324,16 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		if (keyCode == GLFW.GLFW_KEY_DELETE || keyCode == GLFW.GLFW_KEY_BACKSPACE) {
 			confirmDeleteSelectedSkills();
 			return true;
+		}
+		if (!EditorHistoryShortcuts.hasControlModifier(modifiers)) {
+			var moved = switch (keyCode) {
+				case GLFW.GLFW_KEY_LEFT -> nudgeSelectedSkills(-1, 0);
+				case GLFW.GLFW_KEY_RIGHT -> nudgeSelectedSkills(1, 0);
+				case GLFW.GLFW_KEY_UP -> nudgeSelectedSkills(0, -1);
+				case GLFW.GLFW_KEY_DOWN -> nudgeSelectedSkills(0, 1);
+				default -> false;
+			};
+			if (moved) return true;
 		}
 		return super.keyPressed(keyCode, scanCode, modifiers);
 	}

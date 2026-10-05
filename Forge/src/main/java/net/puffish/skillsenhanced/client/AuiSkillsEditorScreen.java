@@ -216,6 +216,11 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 			}
 			return true;
 		}
+		if (EditorHistoryShortcuts.hasControlModifier(modifiers) && keyCode == GLFW.GLFW_KEY_S) {
+			canvas.saveOnlyFromExternalUi();
+			refreshLabels(getLinkedDocument());
+			return true;
+		}
 		var historyCommand = EditorHistoryShortcuts.commandFor(keyCode, modifiers);
 		if (historyCommand != EditorHistoryShortcuts.Command.NONE) {
 			applyHistoryCommand(historyCommand);
@@ -227,6 +232,13 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		}
 		if (keyCode == GLFW.GLFW_KEY_DELETE || keyCode == GLFW.GLFW_KEY_BACKSPACE) {
 			canvas.keyPressed(keyCode, scanCode, modifiers);
+			return true;
+		}
+		if (!categoryMenuOpen && !EditorHistoryShortcuts.hasControlModifier(modifiers)
+				&& (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_RIGHT
+						|| keyCode == GLFW.GLFW_KEY_UP || keyCode == GLFW.GLFW_KEY_DOWN)
+				&& canvas.keyPressed(keyCode, scanCode, modifiers)) {
+			refreshLabels(getLinkedDocument());
 			return true;
 		}
 		return super.keyPressed(keyCode, scanCode, modifiers);
