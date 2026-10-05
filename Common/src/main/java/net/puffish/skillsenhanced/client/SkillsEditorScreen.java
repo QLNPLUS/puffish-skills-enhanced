@@ -2133,15 +2133,35 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && draggingPaletteDefinition != null) {
 			var definitionId = draggingPaletteDefinition;
 			if (paletteDragMoved && inCanvas(mouseX, mouseY)) {
-				var world = toWorld(mouseX, mouseY);
-				document.beginUndoableEdit();
-				String placedId;
-				try {
-					placedId = document.addSkillInstance(definitionId, snap(world[0]), snap(world[1]));
-				} finally {
-					document.endUndoableEdit();
+				var targetSkillId = skillAt(mouseX, mouseY);
+				if (!document.getDefinitions().has(definitionId)) {
+					status = "无法放置技能：定义已不存在";
+				} else if (targetSkillId != null) {
+					var previousDefinitionId = document.getSkillDefinitionId(targetSkillId);
+					if (previousDefinitionId.equals(definitionId)) {
+						status = "技能实例 " + targetSkillId + " 已使用定义 " + definitionId;
+					} else {
+						document.beginUndoableEdit();
+						try {
+							document.setSkillDefinition(targetSkillId, definitionId);
+						} finally {
+							document.endUndoableEdit();
+						}
+						status = "已将技能实例 " + targetSkillId + " 的定义从 " + previousDefinitionId
+								+ " 替换为 " + definitionId + "（位置与连线保留）";
+					}
+				} else {
+					var world = toWorld(mouseX, mouseY);
+					document.beginUndoableEdit();
+					String placedId;
+					try {
+						placedId = document.addSkillInstance(definitionId, snap(world[0]), snap(world[1]));
+					} finally {
+						document.endUndoableEdit();
+					}
+					status = placedId == null ? "无法放置技能：定义已不存在"
+							: "已放置技能 " + placedId + "（共用定义 " + definitionId + "）";
 				}
-				status = placedId == null ? "无法放置技能：定义已不存在" : "已放置技能 " + placedId + "（共用定义 " + definitionId + "）";
 			}
 			if (paletteDragMoved) {
 				lastPaletteClickDefinition = null;
