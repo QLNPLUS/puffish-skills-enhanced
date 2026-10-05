@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- Drag a skill definition onto an existing instance to replace its definition while preserving its position and connections; dropping onto empty canvas still creates a new instance. These changes can be undone.
+- Fixed skill-library icon display and improved nested editor window layering, including the icon browser and frame settings.
+
 ## 0.8.0
 
 - Arrow keys move selected skill instances by one coordinate unit, and Ctrl+S saves without reloading resources.
