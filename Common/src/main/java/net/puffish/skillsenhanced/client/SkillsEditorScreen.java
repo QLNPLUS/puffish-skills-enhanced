@@ -44,6 +44,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 
 	private final EditorDocument document;
 	private final Consumer<EditorDocument> saveHandler;
+	private final Consumer<EditorDocument> saveOnlyHandler;
+	private final Runnable reloadResourcesHandler;
 	private final CategoryActions categoryActions;
 	private final BooleanSupplier confirmInstanceDeletion;
 	private final SkillConnectionRenderer connectionRenderer = new SkillConnectionRenderer();
@@ -59,6 +61,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private final Map<String, int[]> groupDragStartPositions = new LinkedHashMap<>();
 	private double dragOffsetX;
 	private double dragOffsetY;
+	private String pendingShiftClickSkill;
+	private double pendingShiftClickStartX;
+	private double pendingShiftClickStartY;
+	private boolean pendingShiftClickMoved;
 	private boolean draggingCanvas;
 	private boolean selectingSkills;
 	private boolean selectionHistoryActive;
@@ -112,23 +118,31 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private String selectedCategory;
 
 	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler) {
-		this(document, saveHandler, false, null);
+		this(document, saveHandler, saveHandler, () -> { }, false, null, () -> false);
 	}
 
 	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler, boolean externalChrome) {
-		this(document, saveHandler, externalChrome, null);
+		this(document, saveHandler, saveHandler, () -> { }, externalChrome, null, () -> false);
 	}
 
 	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler, boolean externalChrome,
 			CategoryActions categoryActions) {
-		this(document, saveHandler, externalChrome, categoryActions, () -> false);
+		this(document, saveHandler, saveHandler, () -> { }, externalChrome, categoryActions, () -> false);
 	}
 
 	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler, boolean externalChrome,
 			CategoryActions categoryActions, BooleanSupplier confirmInstanceDeletion) {
+		this(document, saveHandler, saveHandler, () -> { }, externalChrome, categoryActions, confirmInstanceDeletion);
+	}
+
+	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler,
+			Consumer<EditorDocument> saveOnlyHandler, Runnable reloadResourcesHandler, boolean externalChrome,
+			CategoryActions categoryActions, BooleanSupplier confirmInstanceDeletion) {
 		super(EditorLanguage.text("技能树编辑器"));
 		this.document = document;
 		this.saveHandler = saveHandler;
+		this.saveOnlyHandler = saveOnlyHandler == null ? saveHandler : saveOnlyHandler;
+		this.reloadResourcesHandler = reloadResourcesHandler == null ? () -> { } : reloadResourcesHandler;
 		this.externalChrome = externalChrome;
 		this.categoryActions = categoryActions;
 		this.confirmInstanceDeletion = confirmInstanceDeletion == null ? () -> false : confirmInstanceDeletion;
@@ -185,11 +199,20 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			var theme = themes[i];
 			addDrawableChild(new ThemeColorButton(width - 78 + i * 12, height - 21, theme, () -> selectTheme(theme.id())));
 		}
+		var closeButtonX = width - 50;
+		var saveAndReloadX = closeButtonX - 4 - 62;
+		var saveOnlyX = saveAndReloadX - 4 - 40;
+		var reloadResourcesX = saveOnlyX - 4 - 62;
+		var helpButtonX = reloadResourcesX - 4 - 20;
 		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("*"), button -> openHelp())
-				.dimensions(width - 170, 7, 20, 20).build());
+				.dimensions(helpButtonX, 7, 20, 20).build());
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("资源包重载"), button -> reloadResourcesFromExternalUi())
+				.dimensions(reloadResourcesX, 7, 62, 20).build());
+		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存"), button -> saveOnlyFromExternalUi())
+				.dimensions(saveOnlyX, 7, 40, 20).build());
 		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存并重载"), button -> save())
-				.dimensions(width - 144, 7, 88, 20).build());
-		addDrawableChild(new DangerButton(width - 50, 7, 42, 20, this::close));
+				.dimensions(saveAndReloadX, 7, 62, 20).build());
+		addDrawableChild(new DangerButton(closeButtonX, 7, 42, 20, this::close));
 	}
 
 	public void createSkill() {
@@ -464,6 +487,19 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	public boolean saveForContinue() {
+		return requestSave(saveHandler, "保存请求已发送，等待服务端重载");
+	}
+
+	public boolean saveOnlyFromExternalUi() {
+		return requestSave(saveOnlyHandler, "保存请求已发送，资源包尚未重载");
+	}
+
+	public void reloadResourcesFromExternalUi() {
+		reloadResourcesHandler.run();
+		status = "资源包重载请求已发送；未保存的编辑内容不会写入数据包";
+	}
+
+	private boolean requestSave(Consumer<EditorDocument> handler, String requestStatus) {
 		if (document.isDraft()) {
 			status = "这是临时草稿；请先导入分类或使用“新建分类”创建分类，再保存";
 			return false;
@@ -473,9 +509,9 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			status = "无法保存：" + problems.get(0);
 			return false;
 		}
-		saveHandler.accept(document);
+		handler.accept(document);
 		savedSnapshot = document.toJson();
-		status = "保存请求已发送，等待服务端重载";
+		status = requestStatus;
 		return true;
 	}
 
@@ -1703,10 +1739,17 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			skillDragHistoryActive = false;
 			document.endUndoableEdit();
 		}
+		pendingShiftClickSkill = null;
+		pendingShiftClickMoved = false;
 		endSelectionHistory();
 	}
 
 	public void finishActiveCanvasGesture() {
+		if (pendingShiftClickSkill != null) {
+			draggingSkill = null;
+			draggingSelectedGroup = false;
+			groupDragStartPositions.clear();
+		}
 		endSkillDragHistory();
 	}
 
@@ -1942,17 +1985,27 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			if (skillId != null && Screen.hasShiftDown()) {
 				endSkillDragHistory();
 				document.beginUndoableEdit();
-				try {
-					if (selectedSkills.remove(skillId)) {
-						status = "已将技能实例 " + skillId + " 从当前选择中移除";
-					} else {
-						selectedSkills.add(skillId);
-						status = "已将技能实例 " + skillId + " 加入当前选择";
+				skillDragHistoryActive = true;
+				pendingShiftClickSkill = skillId;
+				pendingShiftClickStartX = mouseX;
+				pendingShiftClickStartY = mouseY;
+				pendingShiftClickMoved = false;
+				draggingSkill = skillId;
+				var world = toWorld(mouseX, mouseY);
+				dragOffsetX = world[0] - document.getSkillX(skillId);
+				dragOffsetY = world[1] - document.getSkillY(skillId);
+				draggingSelectedGroup = selectedSkills.contains(skillId);
+				groupDragStartPositions.clear();
+				if (draggingSelectedGroup) {
+					for (var selectedSkill : selectedSkills) {
+						if (document.getSkills().has(selectedSkill)) {
+							groupDragStartPositions.put(selectedSkill,
+									new int[]{document.getSkillX(selectedSkill), document.getSkillY(selectedSkill)});
+						}
 					}
-					syncSelectionHistory();
-				} finally {
-					document.endUndoableEdit();
 				}
+				lastMouseX = mouseX;
+				lastMouseY = mouseY;
 				return true;
 			}
 			if (skillId == null && Screen.hasShiftDown()) {
@@ -2100,6 +2153,30 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			endSelectionHistory();
 			return true;
 		}
+		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && pendingShiftClickSkill != null) {
+			if (pendingShiftClickMoved
+					|| Math.hypot(mouseX - pendingShiftClickStartX, mouseY - pendingShiftClickStartY) >= 4.0) {
+				mouseDragged(mouseX, mouseY, button, mouseX - lastMouseX, mouseY - lastMouseY);
+			}
+			var skillId = pendingShiftClickSkill;
+			if (!pendingShiftClickMoved && document.getSkills().has(skillId)) {
+				if (selectedSkills.remove(skillId)) {
+					status = "已将技能实例 " + skillId + " 从当前选择中移除";
+				} else {
+					selectedSkills.add(skillId);
+					status = "已将技能实例 " + skillId + " 加入当前选择";
+				}
+				syncSelectionHistory();
+			}
+			pendingShiftClickSkill = null;
+			pendingShiftClickMoved = false;
+			draggingSkill = null;
+			draggingSelectedGroup = false;
+			groupDragStartPositions.clear();
+			draggingCanvas = false;
+			endSkillDragHistory();
+			return true;
+		}
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1) {
 			draggingSkill = null;
 			draggingSelectedGroup = false;
@@ -2121,6 +2198,12 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		if (button != GLFW.GLFW_MOUSE_BUTTON_1) {
 			return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
 		}
+		if (pendingShiftClickSkill != null && !pendingShiftClickMoved) {
+			if (Math.hypot(mouseX - pendingShiftClickStartX, mouseY - pendingShiftClickStartY) < 4.0) {
+				return true;
+			}
+			pendingShiftClickMoved = true;
+		}
 		if (selectingSkills) {
 			updateSelectionBox(mouseX, mouseY);
 			return true;
@@ -2129,8 +2212,9 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			var world = toWorld(mouseX, mouseY);
 			var targetX = world[0] - dragOffsetX;
 			var targetY = world[1] - dragOffsetY;
-			var x = Screen.hasShiftDown() ? (int) Math.round(targetX) : snap(targetX);
-			var y = Screen.hasShiftDown() ? (int) Math.round(targetY) : snap(targetY);
+			var fineMovement = Screen.hasShiftDown() || pendingShiftClickMoved;
+			var x = fineMovement ? (int) Math.round(targetX) : snap(targetX);
+			var y = fineMovement ? (int) Math.round(targetY) : snap(targetY);
 			if (draggingSelectedGroup && groupDragStartPositions.containsKey(draggingSkill)) {
 				var anchorStart = groupDragStartPositions.get(draggingSkill);
 				var groupDeltaX = x - anchorStart[0];

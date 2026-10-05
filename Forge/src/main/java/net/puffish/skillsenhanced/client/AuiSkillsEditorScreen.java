@@ -9,6 +9,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.puffish.skillsenhanced.editor.EditorDocument;
+import net.puffish.skillsenhanced.network.SkillsEditorNetwork;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.function.BooleanSupplier;
@@ -71,7 +72,8 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		this.categoryActions = categoryActions;
 		this.confirmInstanceDeletion = confirmInstanceDeletion == null ? () -> false : confirmInstanceDeletion;
 		this.canvas = existingCanvas == null
-				? new SkillsEditorScreen(document, saveHandler, true, categoryActions, this.confirmInstanceDeletion)
+				? new SkillsEditorScreen(document, saveHandler, SkillsEditorNetwork::saveWithoutReload,
+						SkillsEditorNetwork::reloadResources, true, categoryActions, this.confirmInstanceDeletion)
 				: existingCanvas;
 		if (fadeIn) {
 			themeTransitionPhase = 2;
@@ -88,7 +90,8 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		var page = getLinkedDocument();
 		if (page == null) {
 			canvas.prepareExternalScreen(client, width, height, this);
-			MinecraftClient.getInstance().setScreen(new SkillsEditorScreen(document, saveHandler, false, categoryActions,
+			MinecraftClient.getInstance().setScreen(new SkillsEditorScreen(document, saveHandler,
+					SkillsEditorNetwork::saveWithoutReload, SkillsEditorNetwork::reloadResources, false, categoryActions,
 					confirmInstanceDeletion));
 			return;
 		}
@@ -295,7 +298,9 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 			case "ui-zoom-out" -> adjustEditorUiScale(-1);
 			case "preview" -> canvas.cyclePreviewState();
 			case "theme-color" -> beginThemeRefresh(actionElement.getAttribute("data-theme"));
-			case "save" -> canvas.saveFromExternalUi();
+			case "save" -> canvas.saveOnlyFromExternalUi();
+			case "save-reload" -> canvas.saveFromExternalUi();
+			case "reload-resources" -> canvas.reloadResourcesFromExternalUi();
 			case "help" -> canvas.openHelp();
 			case "close" -> requestBeforeLeaving(this::closeImmediately);
 			case "edit-definition" -> canvas.editDefinition(actionElement.getAttribute("data-definition"));
@@ -572,7 +577,9 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		setStaticText(page, "category-settings", "分类设置");
 		setStaticText(page, "create-category", "新建分类");
 		setStaticText(page, "import-category", "导入分类");
-		setStaticText(page, "save-editor", "保存并重载");
+		setStaticText(page, "save-editor", "保存");
+		setStaticText(page, "save-reload-editor", "保存并重载");
+		setStaticText(page, "reload-resources-editor", "资源包重载");
 		setStaticText(page, "help-editor", "*");
 		var helpButton = page.getElementById("help-editor");
 		if (helpButton != null) helpButton.setAttribute("title", EditorLanguage.translate("编辑器操作说明"));
@@ -677,7 +684,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		}
 		for (var selector : new String[]{".toolbar-button", ".palette-edit", ".palette-row", ".category-option",
 				".theme-swatch", ".canvas-node-outline", ".canvas-selection-box", "#library-title", "#library-count",
-				"#save-editor", "#canvas-overlays"}) {
+				"#save-editor", "#save-reload-editor", "#reload-resources-editor", "#canvas-overlays"}) {
 			for (var element : page.querySelectorAll(selector)) {
 				applyThemeVariables(element, theme);
 			}
@@ -692,10 +699,12 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 			libraryCount.setInlineStyleProperty("background-color", theme.selectedCss());
 			libraryCount.setInlineStyleProperty("color", theme.lightCss());
 		}
-		var saveButton = page.getElementById("save-editor");
-		if (saveButton != null) {
-			saveButton.setInlineStyleProperty("border-color", theme.brightCss());
-			saveButton.setInlineStyleProperty("background-color", theme.primaryCss());
+		for (var buttonId : new String[]{"save-editor", "reload-resources-editor"}) {
+			var button = page.getElementById(buttonId);
+			if (button != null) {
+				button.setInlineStyleProperty("border-color", theme.brightCss());
+				button.setInlineStyleProperty("background-color", theme.primaryCss());
+			}
 		}
 		for (var row : page.querySelectorAll(".palette-row.selected")) {
 			row.setInlineStyleProperty("border-color", theme.brightCss());

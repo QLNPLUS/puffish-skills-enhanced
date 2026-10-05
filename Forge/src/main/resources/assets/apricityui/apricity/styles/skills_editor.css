@@ -140,11 +140,21 @@ html, body {
 #connection-direction { left: 120px; width: 46px; }
 #preview-state { left: 170px; width: 100px; }
 #save-editor {
-	width: 88px;
-	flex: 0 1 88px !important;
-	min-width: 60px;
+	width: 40px;
+	flex: 0 1 40px !important;
+	min-width: 34px;
+}
+#save-reload-editor {
+	width: 64px;
+	flex: 0 1 64px !important;
+	min-width: 54px;
 	border-color: var(--bedrock-green-bright);
 	background: var(--bedrock-green);
+}
+#reload-resources-editor {
+	width: 64px;
+	flex: 0 1 64px !important;
+	min-width: 54px;
 }
 #help-editor {
 	width: 20px;
@@ -153,7 +163,7 @@ html, body {
 #ui-zoom-in { width: 20px; flex: 0 1 20px !important; }
 #ui-zoom-out { width: 20px; flex: 0 1 20px !important; }
 #ui-zoom-in, #ui-zoom-out { padding: 0; }
-#save-editor:hover { background: var(--bedrock-green-hover); }
+#save-reload-editor:hover { background: var(--bedrock-green-hover); }
 #close-editor { width: 42px; min-width: 34px; flex: 0 1 42px !important; border-color: #c65f58; background: #623632; }
 #close-editor:hover { border-color: #e1766e; background: #754039; }
 #close-editor:active { border-color: #c65f58; background: #512f2c; }

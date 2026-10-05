@@ -23,7 +23,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 public final class SkillsEditorNetwork {
-	private static final String PROTOCOL = "3";
+	private static final String PROTOCOL = "4";
 	private static final int MAX_DOCUMENT_BYTES = 1_000_000;
 	private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
 			Objects.requireNonNull(Identifier.of(ForgeSkillsEnhanced.MOD_ID, "main")),
@@ -52,6 +52,8 @@ public final class SkillsEditorNetwork {
 				CategoryActionC2S::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
 		CHANNEL.registerMessage(5, EditorClosedS2C.class, EditorClosedS2C::encode, EditorClosedS2C::decode,
 				EditorClosedS2C::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+		CHANNEL.registerMessage(6, ReloadResourcesC2S.class, ReloadResourcesC2S::encode, ReloadResourcesC2S::decode,
+				ReloadResourcesC2S::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
 	}
 
 	public static void openEditor(ServerPlayerEntity player, String documentJson) {
@@ -59,7 +61,15 @@ public final class SkillsEditorNetwork {
 	}
 
 	public static void save(EditorDocument document) {
-		CHANNEL.sendToServer(new SaveEditorC2S(document.toJson()));
+		CHANNEL.sendToServer(new SaveEditorC2S(document.toJson(), true));
+	}
+
+	public static void saveWithoutReload(EditorDocument document) {
+		CHANNEL.sendToServer(new SaveEditorC2S(document.toJson(), false));
+	}
+
+	public static void reloadResources() {
+		CHANNEL.sendToServer(new ReloadResourcesC2S());
 	}
 
 	public static void requestCategories() {
@@ -114,13 +124,14 @@ public final class SkillsEditorNetwork {
 		}
 	}
 
-	private record SaveEditorC2S(String json) {
+	private record SaveEditorC2S(String json, boolean reloadResources) {
 		private static void encode(SaveEditorC2S message, PacketByteBuf buffer) {
 			writeText(buffer, message.json());
+			buffer.writeBoolean(message.reloadResources());
 		}
 
 		private static SaveEditorC2S decode(PacketByteBuf buffer) {
-			return new SaveEditorC2S(readText(buffer));
+			return new SaveEditorC2S(readText(buffer), buffer.readBoolean());
 		}
 
 		private static void handle(SaveEditorC2S message, Supplier<NetworkEvent.Context> supplier) {
@@ -133,17 +144,50 @@ public final class SkillsEditorNetwork {
 				try {
 					var document = EditorDocument.fromJson(message.json());
 					var server = player.getServer();
-					EditorStore.save(document, server).whenComplete((ignored, error) -> server.execute(() -> {
+					EditorStore.save(document, server, message.reloadResources()).whenComplete((ignored, error) -> server.execute(() -> {
 						if (error == null) {
-							player.sendMessage(net.minecraft.text.Text.literal("技能分类已保存并重载："
+							var result = message.reloadResources() ? "已保存并重载：" : "已保存（资源包未重载）：";
+							player.sendMessage(net.minecraft.text.Text.literal("技能分类" + result
 									+ document.getNamespace() + ":" + document.getCategoryId()), false);
 						} else {
 							var cause = error.getCause() == null ? error : error.getCause();
-							player.sendMessage(net.minecraft.text.Text.literal("数据包已写入，但重载失败：" + cause.getMessage()), false);
+							player.sendMessage(net.minecraft.text.Text.literal("数据包已写入，但资源包重载失败：" + cause.getMessage()), false);
 						}
 					}));
 				} catch (IOException | RuntimeException exception) {
 					player.sendMessage(net.minecraft.text.Text.literal("编辑器保存失败：" + exception.getMessage()), false);
+				}
+			});
+			context.setPacketHandled(true);
+		}
+	}
+
+	private record ReloadResourcesC2S() {
+		private static void encode(ReloadResourcesC2S message, PacketByteBuf buffer) { }
+
+		private static ReloadResourcesC2S decode(PacketByteBuf buffer) {
+			return new ReloadResourcesC2S();
+		}
+
+		private static void handle(ReloadResourcesC2S message, Supplier<NetworkEvent.Context> supplier) {
+			var context = supplier.get();
+			context.enqueueWork(() -> {
+				var player = context.getSender();
+				if (player == null || !player.hasPermissionLevel(2)) {
+					return;
+				}
+				var server = player.getServer();
+				try {
+					EditorStore.reloadResources(server).whenComplete((ignored, error) -> server.execute(() -> {
+						if (error == null) {
+							player.sendMessage(net.minecraft.text.Text.literal("资源包已重载（编辑器内容未保存）"), false);
+						} else {
+							var cause = error.getCause() == null ? error : error.getCause();
+							player.sendMessage(net.minecraft.text.Text.literal("资源包重载失败：" + cause.getMessage()), false);
+						}
+					}));
+				} catch (IOException | RuntimeException exception) {
+					player.sendMessage(net.minecraft.text.Text.literal("资源包重载失败：" + exception.getMessage()), false);
 				}
 			});
 			context.setPacketHandled(true);

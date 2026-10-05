@@ -642,17 +642,10 @@ public final class EditorDocument {
 	}
 
 	public void removeSkill(String id) {
-		var definitionId = getSkillDefinitionId(id);
 		cachedSkillIds = null;
 		cachedConnections = null;
 		skills.remove(id);
 		selectedSkillIds = selectedSkillIds.stream().filter(skillId -> !skillId.equals(id)).toList();
-		var definitionStillUsed = skills.entrySet().stream().anyMatch(entry -> entry.getValue().isJsonObject()
-				&& entry.getValue().getAsJsonObject().has("definition")
-				&& entry.getValue().getAsJsonObject().get("definition").getAsString().equals(definitionId));
-		if (!definitionStillUsed) {
-			definitions.remove(definitionId);
-		}
 		for (var groupName : List.of("normal", "exclusive")) {
 			var group = connections.getAsJsonObject(groupName);
 			if (group == null) {

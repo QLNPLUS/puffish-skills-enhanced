@@ -51,7 +51,8 @@ public final class ForgeClientHooks {
 			BooleanSupplier confirmDeletion = ForgeClientConfig.CONFIRM_INSTANCE_DELETION::get;
 			var auiScreen = ModList.get().isLoaded("apricityui") ? createAuiScreen(document, confirmDeletion) : null;
 			client.setScreen(auiScreen != null ? auiScreen
-					: new SkillsEditorScreen(document, SkillsEditorNetwork::save, false, CATEGORY_ACTIONS, confirmDeletion));
+					: new SkillsEditorScreen(document, SkillsEditorNetwork::save, SkillsEditorNetwork::saveWithoutReload,
+							SkillsEditorNetwork::reloadResources, false, CATEGORY_ACTIONS, confirmDeletion));
 			SkillsEditorNetwork.requestCategories();
 		} catch (RuntimeException exception) {
 			var client = MinecraftClient.getInstance();

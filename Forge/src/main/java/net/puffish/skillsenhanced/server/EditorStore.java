@@ -191,6 +191,10 @@ public final class EditorStore {
 	}
 
 	public static CompletableFuture<Void> save(EditorDocument document, MinecraftServer server) throws IOException {
+		return save(document, server, true);
+	}
+
+	public static CompletableFuture<Void> save(EditorDocument document, MinecraftServer server, boolean reloadResources) throws IOException {
 		if (document.isDraft()) {
 			throw new IOException("这是临时草稿；请先导入分类或创建新分类后再保存");
 		}
@@ -201,11 +205,14 @@ public final class EditorStore {
 			throw new IOException(String.join("；", errors));
 		}
 		writeDocument(document, server);
+		return reloadResources ? reloadResources(server) : CompletableFuture.completedFuture(null);
+	}
 
+	public static CompletableFuture<Void> reloadResources(MinecraftServer server) throws IOException {
 		var packManager = server.getDataPackManager();
 		packManager.scanPacks();
 		if (!packManager.getNames().contains(PACK_ID)) {
-			throw new IOException("已写入编辑器数据包，但 Minecraft 未能识别它；请检查 pack.mcmeta");
+			throw new IOException("Minecraft 未能识别编辑器数据包；请检查 pack.mcmeta");
 		}
 		var enabled = new ArrayList<>(packManager.getEnabledNames());
 		enabled.remove(PACK_ID);
