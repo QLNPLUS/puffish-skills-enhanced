@@ -29,8 +29,18 @@ dependencies {
 	compileOnly("net.fabricmc:fabric-loader:0.15.11")
 	modCompileOnly("com.sighs:ApricityUI-forge-1.20.1:1.2.5")
 	modRuntimeOnly("com.sighs:ApricityUI-forge-1.20.1:1.2.5")
+	// Compile-only: the mixin that narrows the stock skill tree's hit boxes needs Pufferfish's own types.
+	modCompileOnly("curse.maven:puffish-skills-835091:8547668")
 	modRuntimeOnly("curse.maven:puffish-skills-835091:8547668")
 	implementation(project(path = ":Common", configuration = "namedElements"))
+}
+
+loom {
+	// Forge only registers a mixin config that is declared here: Loom writes it into the jar's MixinConfigs
+	// manifest attribute and injects it for the dev run. Without this the mixins are silently never applied.
+	forge {
+		mixinConfig("puffish_skills_enhanced.mixins.json")
+	}
 }
 
 tasks.processResources {
