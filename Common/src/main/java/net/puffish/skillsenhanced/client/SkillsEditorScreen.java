@@ -2533,7 +2533,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			EditorRenderDiagnostics.toggle();
 			return true;
 		}
-		if (keyCode == GLFW.GLFW_KEY_F7) {
+		if (EditorHistoryShortcuts.hasControlModifier(modifiers) && keyCode == GLFW.GLFW_KEY_F7) {
+			// Ctrl+F7 rather than a bare F7: ApricityUI owns F7 for its own devtools overlay.
 			showHitMasks = !showHitMasks;
 			if (showHitMasks) {
 				status = SkillHitBoxSettings.editorEnabled()

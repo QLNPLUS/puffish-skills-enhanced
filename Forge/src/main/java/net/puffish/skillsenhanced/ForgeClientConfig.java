@@ -12,7 +12,7 @@ public final class ForgeClientConfig {
 	public static final ForgeConfigSpec.BooleanValue PIXEL_ACCURATE_HITBOXES_EDITOR = BUILDER
 			.comment("In the editor canvas, pick skill nodes by the pixels their frame and texture icon actually paint",
 					"instead of a square bounding box. Overlapping layouts stay clickable; a rectangular pick is",
-					"still used when no node paints under the cursor. Press F7 in the editor to see the hit areas.")
+					"still used when no node paints under the cursor. Press Ctrl+F7 in the editor to see the hit areas.")
 			.define("pixel_accurate_hitboxes_editor", false);
 
 	public static final ForgeConfigSpec.BooleanValue PIXEL_ACCURATE_HITBOXES_SKILL_SCREEN = BUILDER
