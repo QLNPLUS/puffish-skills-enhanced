@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added opt-in `pixel_accurate_hitboxes_editor` and `pixel_accurate_hitboxes_skill_screen` client config switches, both off by default. When enabled, a skill node's clickable area follows the opaque pixels its frame and texture icon actually paint instead of a square bounding box, so densely packed layouts (such as tessellated diamond frames) no longer hide nodes behind a neighbour's transparent corner. In the editor a rectangular pick is still used when no node paints under the cursor.
+- With the editor switch on, overlapping nodes are picked from the topmost drawn one downwards, in the canvas and in the hover highlight.
+- Added an F7 overlay in the editor showing hit areas: a red box marks the rectangular pick, and the hovered node shows its real clickable silhouette in green. The overlay works whether or not the switch is enabled.
+- Enabling the skill tree switch also stops one click from triggering several overlapping skills at once in Pufferfish's own screen.
+
 ## 0.9.0
 
 - Drag a skill definition onto an existing instance to replace its definition while preserving its position and connections; dropping onto empty canvas still creates a new instance. These changes can be undone.
