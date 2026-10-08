@@ -40,15 +40,21 @@ public class SkillsScreenMixin {
 
 	@Inject(method = "isInsideSkill(Lorg/joml/Vector2i;Lnet/puffish/skillsmod/client/config/skill/ClientSkillConfig;"
 			+ "Lnet/puffish/skillsmod/client/config/skill/ClientSkillDefinitionConfig;)Z",
-			at = @At("RETURN"), cancellable = true, remap = false)
+			at = @At("HEAD"), cancellable = true, remap = false)
 	private void skillsEnhanced$shrinkToPaintedPixels(Vector2i mousePos, ClientSkillConfig skill,
 			ClientSkillDefinitionConfig definition, CallbackInfoReturnable<Boolean> info) {
-		if (!announced && SkillHitBoxSettings.skillScreenEnabled()) {
+		if (!SkillHitBoxSettings.skillScreenEnabled()) {
+			return;
+		}
+		if (!announced) {
 			announced = true;
 			LoggerFactory.getLogger("PufferfishSkillsEnhanced")
 					.info("Skill tree hit boxes are narrowed to painted pixels.");
 		}
-		if (!info.getReturnValueZ()) {
+		var half = Math.round(13f * definition.size());
+		if (mousePos.x < skill.x() - half || mousePos.y < skill.y() - half
+				|| mousePos.x >= skill.x() + half || mousePos.y >= skill.y() + half) {
+			info.setReturnValue(false);
 			return;
 		}
 		var state = optActiveCategoryData.map(category -> category.getSkillState(skill)).orElse(null);
@@ -56,4 +62,5 @@ public class SkillsScreenMixin {
 			info.setReturnValue(false);
 		}
 	}
+
 }
