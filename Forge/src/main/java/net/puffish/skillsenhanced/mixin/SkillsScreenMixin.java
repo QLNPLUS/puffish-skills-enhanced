@@ -2,15 +2,19 @@ package net.puffish.skillsenhanced.mixin;
 
 import net.puffish.skillsmod.client.config.skill.ClientSkillConfig;
 import net.puffish.skillsmod.client.config.skill.ClientSkillDefinitionConfig;
+import net.puffish.skillsmod.client.data.ClientCategoryData;
 import net.puffish.skillsmod.client.gui.SkillsScreen;
 import net.puffish.skillsenhanced.client.PuffishNodeHitTest;
 import net.puffish.skillsenhanced.client.SkillHitBoxSettings;
 import org.joml.Vector2i;
+import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import org.slf4j.LoggerFactory;
+
+import java.util.Optional;
 
 /**
  * Narrows Pufferfish's stock skill tree hit boxes to the pixels a node actually paints.
@@ -31,6 +35,9 @@ import org.slf4j.LoggerFactory;
 public class SkillsScreenMixin {
 	private static boolean announced;
 
+	@Shadow(remap = false)
+	private Optional<ClientCategoryData> optActiveCategoryData;
+
 	@Inject(method = "isInsideSkill(Lorg/joml/Vector2i;Lnet/puffish/skillsmod/client/config/skill/ClientSkillConfig;"
 			+ "Lnet/puffish/skillsmod/client/config/skill/ClientSkillDefinitionConfig;)Z",
 			at = @At("RETURN"), cancellable = true, remap = false)
@@ -41,8 +48,11 @@ public class SkillsScreenMixin {
 			LoggerFactory.getLogger("PufferfishSkillsEnhanced")
 					.info("Skill tree hit boxes are narrowed to painted pixels.");
 		}
-		if (info.getReturnValueZ()
-				&& PuffishNodeHitTest.outsidePaintedPixels(skill, definition, mousePos.x, mousePos.y)) {
+		if (!info.getReturnValueZ()) {
+			return;
+		}
+		var state = optActiveCategoryData.map(category -> category.getSkillState(skill)).orElse(null);
+		if (PuffishNodeHitTest.outsidePaintedPixels(skill, definition, state, mousePos.x, mousePos.y)) {
 			info.setReturnValue(false);
 		}
 	}

@@ -20,6 +20,12 @@ public final class ForgeClientConfig {
 					"actually paints. This also stops one click from triggering several overlapping skills at once.")
 			.define("pixel_accurate_hitboxes_skill_screen", false);
 
+	public static final ForgeConfigSpec.BooleanValue SHOW_HIT_BOXES = BUILDER
+			.comment("Draw the editor's hit area overlay: a red box marks the rectangular pick, and the hovered",
+					"node shows the pixels that are actually clickable. Works whether or not the switches above",
+					"are enabled. This is a keybind-free toggle on purpose - ApricityUI owns F7 and Ctrl+F7.")
+			.define("show_hit_boxes", false);
+
 	public static final ForgeConfigSpec SPEC = BUILDER.build();
 
 	private ForgeClientConfig() { }

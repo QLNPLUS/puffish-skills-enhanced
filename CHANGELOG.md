@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Added opt-in `pixel_accurate_hitboxes_editor` and `pixel_accurate_hitboxes_skill_screen` client config switches, both off by default. When enabled, a skill node's clickable area follows the opaque pixels its frame and texture icon actually paint instead of a square bounding box, so densely packed layouts (such as tessellated diamond frames) no longer hide nodes behind a neighbour's transparent corner. In the editor a rectangular pick is still used when no node paints under the cursor.
+- Added opt-in `pixel_accurate_hitboxes_editor` and `pixel_accurate_hitboxes_skill_screen` client config switches, both off by default. When enabled, a skill node's clickable area follows the opaque pixels of its currently displayed frame and texture icon instead of a square bounding box, so densely packed layouts (such as tessellated diamond frames) no longer hide nodes behind a neighbour's transparent corner. Known-transparent pixels stay unclickable; a rectangular pick is kept only when the mask cannot be read.
 - With the editor switch on, overlapping nodes are picked from the topmost drawn one downwards, in the canvas and in the hover highlight.
-- Added a Ctrl+F7 overlay in the editor showing hit areas: a red box marks the rectangular pick, and the hovered node shows its real clickable silhouette in green. The overlay works whether or not the switch is enabled. A bare F7 is left to ApricityUI, which owns it for its own devtools.
+- Added a `show_hit_boxes` client config switch that draws the editor's hit areas: a red box marks the rectangular pick, and the hovered node shows the pixels that are actually clickable. It works whether or not the picking switches are enabled. A keybind was tried first and abandoned: ApricityUI claims both F7 and Ctrl+F7 for its own devtools, so the editor never receives the key.
 - Enabling the skill tree switch also stops one click from triggering several overlapping skills at once in Pufferfish's own screen.
 
 ## 0.9.0

@@ -41,7 +41,6 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private static final long HIGHLIGHT_FADE_OUT_NANOS = 220_000_000L;
 	private static final long HIGHLIGHT_HOLD_NANOS = 380_000_000L;
 	private static final String[] PREVIEW_STATES = {"锁定", "可用", "可购买", "已解锁", "排斥"};
-	private static final String[] FRAME_STATE_KEYS = {"locked", "available", "affordable", "unlocked", "excluded"};
 	/** Minecraft's advancement widget sheet: 26x26 frames, three columns, two state rows. */
 	private static final int ADVANCEMENT_FRAME_SIZE = 26;
 	private static final int ADVANCEMENT_SHEET_SIZE = 256;
@@ -112,7 +111,6 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private String firstConnectionSkill;
 	private String status = "从左侧拖入技能；右键节点编辑属性";
 	private String hoveredSkill;
-	private boolean showHitMasks;
 	private int sidebarScroll;
 	private String selectedPaletteDefinition;
 	private ContextMenu contextMenu;
@@ -992,7 +990,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			} finally {
 				matrices.pop();
 			}
-			if (showHitMasks) {
+			if (SkillHitBoxSettings.editorOverlayEnabled()) {
 				// Screen space, still inside the canvas scissor: the overlay must stay crisp at any zoom.
 				drawHitMaskOverlay(context);
 			}
@@ -1673,31 +1671,20 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	/** A texture region plus its half extent in node units before the node's own scale is applied. */
 	private record NodeLayer(NodeHitMaskCache.TextureLayer layer, float nodeHalf) { }
 
-	/**
-	 * Every frame texture this node is able to paint. The states are unioned on purpose: the clickable
-	 * silhouette then matches the node itself instead of whichever preview state happens to be shown.
-	 */
+	/** The single frame texture painted for the editor's current preview state. */
 	private java.util.List<NodeLayer> frameLayers(JsonObject frame) {
 		var type = stringAt(frame, "type", "advancement");
-		var layers = new java.util.ArrayList<NodeLayer>();
 		if (type.equals("texture")) {
-			var data = frameData(frame);
-			var seen = new java.util.HashSet<Identifier>();
-			for (var key : FRAME_STATE_KEYS) {
-				var textureId = identifier(frameTexture(data, key));
-				if (textureId != null && seen.add(textureId)) {
-					layers.add(new NodeLayer(NodeHitMaskCache.TextureLayer.wholeImage(textureId), 13f));
-				}
-			}
-			return layers;
+			var textureId = identifier(frameTexture(frameData(frame), frameStateKey(previewState)));
+			return textureId == null ? List.of()
+					: List.of(new NodeLayer(NodeHitMaskCache.TextureLayer.wholeImage(textureId), 13f));
 		}
-		var u = type.equals("advancement") ? advancementU(stringAt(frameData(frame), "frame", "task")) : 0;
-		for (var v : new int[]{128, 154}) {
-			layers.add(new NodeLayer(NodeHitMaskCache.TextureLayer.sheet(WIDGETS_TEXTURE, u, v,
-					ADVANCEMENT_FRAME_SIZE, ADVANCEMENT_FRAME_SIZE,
-					ADVANCEMENT_SHEET_SIZE, ADVANCEMENT_SHEET_SIZE), 13f));
-		}
-		return layers;
+		var data = frameData(frame);
+		var u = type.equals("advancement") ? advancementU(stringAt(data, "frame", "task")) : 0;
+		var v = type.equals("advancement") ? (previewState == 3 ? 128 : 154) : 128;
+		return List.of(new NodeLayer(NodeHitMaskCache.TextureLayer.sheet(WIDGETS_TEXTURE, u, v,
+				ADVANCEMENT_FRAME_SIZE, ADVANCEMENT_FRAME_SIZE,
+				ADVANCEMENT_SHEET_SIZE, ADVANCEMENT_SHEET_SIZE), 13f));
 	}
 
 	private java.util.List<NodeLayer> iconLayers(String type, String iconValue) {
@@ -1718,7 +1705,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return layers;
 	}
 
-	/** F7 overlay: every node shows its old rectangular pick, the hovered node also shows its real silhouette. */
+	/** Configurable overlay: each node shows its rectangular bounds; the hovered node also shows its pixel mask. */
 	private void drawHitMaskOverlay(DrawContext context) {
 		var skillIds = document.getSkillIdsSnapshot();
 		var drawn = 0;
@@ -1753,7 +1740,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	private void drawHitMaskShape(DrawContext context, String skillId, int centerX, int centerY, float nodeSize) {
-		for (var entry : nodeLayers(skillId)) {
+		var layers = nodeLayers(skillId);
+		for (var entry : layers) {
 			var halfSize = Math.round(entry.nodeHalf() * nodeSize * (float) scale);
 			if (halfSize <= 0) {
 				continue;
@@ -1879,10 +1867,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	/**
-	 * Picks the node under the cursor. With pixel-accurate hit boxes enabled, nodes are tested from the topmost
-	 * drawn one downwards and a node only wins on its own pixels while another node's painted pixels also cover
-	 * the point — that is what keeps a tessellated layout clickable, where every bounding box overlaps its
-	 * neighbours' transparent corners. Disabled, this is the original first-rectangle-wins pick.
+	 * Picks the topmost node whose painted pixels contain the cursor. A known transparent pixel is a genuine miss;
+	 * only an unreadable mask keeps the rectangular fallback so a broken resource cannot make a node unusable.
 	 */
 	private String skillAt(double x, double y) {
 		var skillIds = document.getSkillIdsSnapshot();
@@ -1894,20 +1880,19 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			}
 			return null;
 		}
+		String unreadableFallback = null;
 		for (var index = skillIds.size() - 1; index >= 0; index--) {
 			var skillId = skillIds.get(index);
-			if (nodePixelsAt(skillId, x, y) == NodeHitMaskCache.Result.HIT) {
+			var result = nodePixelsAt(skillId, x, y);
+			if (result == NodeHitMaskCache.Result.HIT) {
 				return skillId;
 			}
-		}
-		// Nothing is painted under the cursor; keep the rectangular pick so a click is never lost in a gap.
-		for (var index = skillIds.size() - 1; index >= 0; index--) {
-			var skillId = skillIds.get(index);
-			if (nodeBoxAt(skillId, x, y)) {
-				return skillId;
+			if (result == NodeHitMaskCache.Result.UNKNOWN && unreadableFallback == null
+					&& nodeBoxAt(skillId, x, y)) {
+				unreadableFallback = skillId;
 			}
 		}
-		return null;
+		return unreadableFallback;
 	}
 
 	/** The hover pick that matches the disabled path: forward order, so the last (topmost) rectangle wins. */
@@ -1927,7 +1912,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return Math.abs(x - point[0]) < halfSize && Math.abs(y - point[1]) < halfSize;
 	}
 
-	/** Whether the cursor lands on a pixel this node actually paints, or whether that cannot be decided. */
+	/** Whether the cursor lands on a pixel this node actually paints, or whether no mask can be read. */
 	private NodeHitMaskCache.Result nodePixelsAt(String skillId, double x, double y) {
 		var point = toScreen(document.getSkillX(skillId), document.getSkillY(skillId));
 		var nodeSize = definitionSize(skillId);
@@ -1937,20 +1922,24 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		if (Math.abs(x - point[0]) >= frameHalf || Math.abs(y - point[1]) >= frameHalf) {
 			return NodeHitMaskCache.Result.MISS;
 		}
+		var layers = nodeLayers(skillId);
+		if (layers.isEmpty()) {
+			return NodeHitMaskCache.Result.UNKNOWN;
+		}
 		var pixelX = (int) Math.floor(x);
 		var pixelY = (int) Math.floor(y);
-		var result = NodeHitMaskCache.Result.MISS;
-		for (var entry : nodeLayers(skillId)) {
+		var hasReadableMask = false;
+		for (var entry : layers) {
 			var halfSize = Math.round(entry.nodeHalf() * nodeSize * (float) scale);
 			var outcome = hitMasks.contains(client, entry.layer(), point[0], point[1], halfSize, pixelX, pixelY);
 			if (outcome == NodeHitMaskCache.Result.HIT) {
 				return NodeHitMaskCache.Result.HIT;
 			}
-			if (outcome == NodeHitMaskCache.Result.UNKNOWN) {
-				result = NodeHitMaskCache.Result.UNKNOWN;
+			if (outcome == NodeHitMaskCache.Result.MISS) {
+				hasReadableMask = true;
 			}
 		}
-		return result;
+		return hasReadableMask ? NodeHitMaskCache.Result.MISS : NodeHitMaskCache.Result.UNKNOWN;
 	}
 
 	private void endSkillDragHistory() {
@@ -2531,18 +2520,6 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
 		if (keyCode == GLFW.GLFW_KEY_F8) {
 			EditorRenderDiagnostics.toggle();
-			return true;
-		}
-		if (EditorHistoryShortcuts.hasControlModifier(modifiers) && keyCode == GLFW.GLFW_KEY_F7) {
-			// Ctrl+F7 rather than a bare F7: ApricityUI owns F7 for its own devtools overlay.
-			showHitMasks = !showHitMasks;
-			if (showHitMasks) {
-				status = SkillHitBoxSettings.editorEnabled()
-						? "命中区可视化：开（红框＝方形判定，绿框＝实际可点像素，像素命中已启用）"
-						: "命中区可视化：开（红框＝当前生效的方形判定；像素命中未在配置中启用）";
-			} else {
-				status = "命中区可视化：关";
-			}
 			return true;
 		}
 		if (contextMenu != null) {
