@@ -7,3 +7,4 @@ Forge/build/
 *.iml
 .idea/
 *.log
+.narrafork/
