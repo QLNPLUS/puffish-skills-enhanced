@@ -10,6 +10,7 @@ import net.minecraft.resource.Resource;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
+import net.minecraftforge.fml.ModList;
 import net.puffish.skillsenhanced.editor.EditorDocument;
 
 import java.io.IOException;
@@ -75,7 +76,7 @@ public final class EditorStore {
 		var categories = new LinkedHashSet<String>();
 		var resources = server.getResourceManager();
 		var generatedNamespaces = new HashSet<String>();
-		var generatedDataRoot = server.getSavePath(WorldSavePath.DATAPACKS).resolve(PACK_DIRECTORY).resolve("data");
+		var generatedDataRoot = dataRoot(server);
 		if (Files.isDirectory(generatedDataRoot)) {
 			try (var namespaces = Files.list(generatedDataRoot)) {
 				for (var namespaceDirectory : namespaces.filter(Files::isDirectory).toList()) {
@@ -186,6 +187,33 @@ public final class EditorStore {
 		return server.getRunDirectory().toPath().resolve("kubejs").resolve("data");
 	}
 
+	/** True when the KubeJS mod is loaded; its data directory then takes write priority. */
+	private static boolean isKubeJsLoaded() {
+		return ModList.get().isLoaded("kubejs");
+	}
+
+	/**
+	 * Root that directly contains the mod namespace folders. KubeJS exposes
+	 * {@code kubejs/data/<namespace>/...} as a bare data-pack data root (no nested
+	 * {@code data/} directory and no {@code pack.mcmeta}); without KubeJS we fall back to
+	 * the generated pack under the world's {@code datapacks} directory.
+	 */
+	private static Path dataRoot(MinecraftServer server) {
+		return isKubeJsLoaded()
+				? kubeJsDataDirectory(server)
+				: server.getSavePath(WorldSavePath.DATAPACKS).resolve(PACK_DIRECTORY).resolve("data");
+	}
+
+	/**
+	 * Root of the standalone generated pack, or {@code null} when writing into KubeJS's data
+	 * root (which KubeJS already mounts, so it needs no pack.mcmeta of its own).
+	 */
+	private static Path generatedPackRoot(MinecraftServer server) {
+		return isKubeJsLoaded()
+				? null
+				: server.getSavePath(WorldSavePath.DATAPACKS).resolve(PACK_DIRECTORY);
+	}
+
 	private static Path pufferfishConfigDirectory() {
 		return FMLPaths.CONFIGDIR.get().resolve("puffish_skills");
 	}
@@ -211,6 +239,11 @@ public final class EditorStore {
 	public static CompletableFuture<Void> reloadResources(MinecraftServer server) throws IOException {
 		var packManager = server.getDataPackManager();
 		packManager.scanPacks();
+		if (isKubeJsLoaded()) {
+			// KubeJS already mounts kubejs/data as an always-on pack; there is no
+			// file/puffish_skills_enhanced pack to re-enable, so a plain reload suffices.
+			return server.reloadResources(new ArrayList<>(packManager.getEnabledNames()));
+		}
 		if (!packManager.getNames().contains(PACK_ID)) {
 			throw new IOException("Minecraft 未能识别编辑器数据包；请检查 pack.mcmeta");
 		}
@@ -223,8 +256,8 @@ public final class EditorStore {
 	public static CompletableFuture<Void> deleteCategory(String namespace, String categoryId, MinecraftServer server) throws IOException {
 		validateNamespace(namespace);
 		validateCategoryId(categoryId);
-		var root = server.getSavePath(WorldSavePath.DATAPACKS).resolve(PACK_DIRECTORY);
-		var configPath = root.resolve("data").resolve(namespace).resolve("puffish_skills").resolve("config.json");
+		var root = generatedPackRoot(server);
+		var configPath = dataRoot(server).resolve(namespace).resolve("puffish_skills").resolve("config.json");
 		var config = readMergedPackConfig(server, namespace, configPath);
 		var categories = config.has("categories") && config.get("categories").isJsonArray()
 				? config.getAsJsonArray("categories") : new JsonArray();
@@ -246,21 +279,12 @@ public final class EditorStore {
 		}
 		writeAtomic(configPath, GSON.toJson(config));
 		writePackMetadata(root);
-
-		var packManager = server.getDataPackManager();
-		packManager.scanPacks();
-		if (!packManager.getNames().contains(PACK_ID)) {
-			throw new IOException("分类已从编辑器配置移除，但 Minecraft 未能识别编辑器数据包");
-		}
-		var enabled = new ArrayList<>(packManager.getEnabledNames());
-		enabled.remove(PACK_ID);
-		enabled.add(0, PACK_ID);
-		return server.reloadResources(enabled);
+		return reloadResources(server);
 	}
 
 	private static void writeDocument(EditorDocument document, MinecraftServer server) throws IOException {
-		var root = server.getSavePath(WorldSavePath.DATAPACKS).resolve(PACK_DIRECTORY);
-		var configPath = root.resolve("data").resolve(document.getNamespace())
+		var root = generatedPackRoot(server);
+		var configPath = dataRoot(server).resolve(document.getNamespace())
 				.resolve("puffish_skills").resolve("config.json");
 		var config = readMergedPackConfig(server, document.getNamespace(), configPath);
 		var version = CONFIG_VERSION;
@@ -310,6 +334,11 @@ public final class EditorStore {
 	}
 
 	private static void writePackMetadata(Path root) throws IOException {
+		if (root == null) {
+			// Under KubeJS the files land in kubejs/data, which KubeJS already mounts;
+			// there is no standalone pack directory, so no pack.mcmeta is written.
+			return;
+		}
 		var packMetadata = new JsonObject();
 		var pack = new JsonObject();
 		pack.addProperty("pack_format", DATA_PACK_FORMAT);
@@ -441,7 +470,7 @@ public final class EditorStore {
 	}
 
 	private static Path categoryDirectory(MinecraftServer server, String namespace, String categoryId) {
-		return server.getSavePath(WorldSavePath.DATAPACKS).resolve(PACK_DIRECTORY).resolve("data").resolve(namespace)
+		return dataRoot(server).resolve(namespace)
 				.resolve("puffish_skills").resolve("categories").resolve(categoryId);
 	}
 

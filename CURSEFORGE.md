@@ -9,7 +9,7 @@ An in-game visual skill tree editor add-on for Pufferfish's Skills. Create and e
 - Create a new skill category or import an existing one from supported data packs.
 - Edit skill definitions, rewards, frames, icons, costs, requirements, and descriptions.
 - Place skill instances on the canvas, adjust decimal coordinates, connect nodes, and move groups of selected skills together.
-- Edit category backgrounds and experience settings, then save the result to the current world data pack.
+- Edit category backgrounds and experience settings, then save the result to KubeJS's data directory or the current world data pack.
 - Uses ApricityUI for the redesigned interface; ApricityUI is required on clients.
 
 ## Requirements
@@ -35,7 +35,7 @@ This opens the first available category. If none are available, it opens a draft
 
 ## Saving
 
-The editor writes categories to the current world's `datapacks/puffish_skills_enhanced` data pack. Use **Save and Reload** to save the edits and reload data packs. Category edits are not written until you use the save button.
+The editor writes categories to `kubejs/data` when KubeJS is installed, otherwise to the current world's `datapacks/puffish_skills_enhanced` data pack. Use **Save and Reload** to save the edits and reload data packs. Category edits are not written until you use the save button.
 
 ## Compatibility notes
 
