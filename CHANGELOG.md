@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2
+
+- Fixed the editor's resource reload action so it refreshes client-enabled packs, including textures and models, while still reloading the server skill data pack.
+
 ## 0.9.1
 
 - Added opt-in `pixel_accurate_hitboxes_editor` and `pixel_accurate_hitboxes_skill_screen` client config switches, both off by default. When enabled, a skill node's clickable area follows the opaque pixels of its currently displayed frame and texture icon instead of a square bounding box, so densely packed layouts (such as tessellated diamond frames) no longer hide nodes behind a neighbour's transparent corner. Known-transparent pixels stay unclickable; a rectangular pick is kept only when the mask cannot be read.

@@ -73,7 +73,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		this.confirmInstanceDeletion = confirmInstanceDeletion == null ? () -> false : confirmInstanceDeletion;
 		this.canvas = existingCanvas == null
 				? new SkillsEditorScreen(document, saveHandler, SkillsEditorNetwork::saveWithoutReload,
-						SkillsEditorNetwork::reloadResources, true, categoryActions, this.confirmInstanceDeletion)
+						ForgeClientHooks::reloadResources, true, categoryActions, this.confirmInstanceDeletion)
 				: existingCanvas;
 		if (fadeIn) {
 			themeTransitionPhase = 2;
@@ -91,7 +91,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		if (page == null) {
 			canvas.prepareExternalScreen(client, width, height, this);
 			MinecraftClient.getInstance().setScreen(new SkillsEditorScreen(document, saveHandler,
-					SkillsEditorNetwork::saveWithoutReload, SkillsEditorNetwork::reloadResources, false, categoryActions,
+					SkillsEditorNetwork::saveWithoutReload, ForgeClientHooks::reloadResources, false, categoryActions,
 					confirmInstanceDeletion));
 			return;
 		}

@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 public final class ForgeClientHooks {
 	private static final Logger LOGGER = LoggerFactory.getLogger("PufferfishSkillsEnhanced");
 	private static final String AUI_SCREEN = "net.puffish.skillsenhanced.client.AuiSkillsEditorScreen";
+	private static boolean clientResourceReloadInProgress;
 	private static final CategoryActions CATEGORY_ACTIONS = new CategoryActions() {
 		@Override
 		public void requestCategories() {
@@ -52,12 +53,55 @@ public final class ForgeClientHooks {
 			var auiScreen = ModList.get().isLoaded("apricityui") ? createAuiScreen(document, confirmDeletion) : null;
 			client.setScreen(auiScreen != null ? auiScreen
 					: new SkillsEditorScreen(document, SkillsEditorNetwork::save, SkillsEditorNetwork::saveWithoutReload,
-							SkillsEditorNetwork::reloadResources, false, CATEGORY_ACTIONS, confirmDeletion));
+							ForgeClientHooks::reloadResources, false, CATEGORY_ACTIONS, confirmDeletion));
 			SkillsEditorNetwork.requestCategories();
 		} catch (RuntimeException exception) {
 			var client = MinecraftClient.getInstance();
 			if (client.player != null) {
 				client.player.sendMessage(EditorLanguage.text("无法打开技能编辑器：" + exception.getMessage()), false);
+			}
+		}
+	}
+
+	public static void reloadResources() {
+		var client = MinecraftClient.getInstance();
+		if (clientResourceReloadInProgress) {
+			if (client.player != null) {
+				client.player.sendMessage(EditorLanguage.text("客户端资源包正在重载"), false);
+			}
+			return;
+		}
+		clientResourceReloadInProgress = true;
+
+		try {
+			SkillsEditorNetwork.reloadResources();
+		} catch (RuntimeException exception) {
+			LOGGER.error("Could not request server data-pack reload", exception);
+			if (client.player != null) {
+				client.player.sendMessage(EditorLanguage.text("服务端数据包重载请求失败：" + exception.getMessage()), false);
+			}
+		}
+
+		try {
+			client.reloadResources().whenComplete((ignored, error) -> {
+				if (error != null) {
+					LOGGER.error("Could not reload client resource packs", error);
+				}
+				client.execute(() -> {
+					clientResourceReloadInProgress = false;
+					if (client.player == null) {
+						return;
+					}
+					var message = error == null ? "客户端资源包已重载"
+							: "客户端资源包重载失败：" + error.getMessage();
+					client.player.sendMessage(EditorLanguage.text(message), false);
+				});
+			});
+		} catch (RuntimeException exception) {
+			clientResourceReloadInProgress = false;
+			LOGGER.error("Could not start client resource-pack reload", exception);
+			if (client.player != null) {
+				client.player.sendMessage(EditorLanguage.text("客户端资源包重载失败：" + exception.getMessage()), false);
 			}
 		}
 	}
