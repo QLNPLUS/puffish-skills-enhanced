@@ -134,6 +134,63 @@ html, body {
 }
 .category-option:hover { background: var(--bedrock-selected-bg); color: #ffffff; }
 #import-category { width: 68px; min-width: 48px; }
+#guide-picker { position: relative; z-index: 30; left: auto; top: auto; flex: 0 0 76px; min-width: 64px; width: 76px; }
+#guide-picker-toggle { position: relative; inset: auto; top: 0; left: 0; width: 100%; height: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#guide-picker-toggle.active { border-color: var(--bedrock-green-bright); background: var(--bedrock-green); color: #ffffff; }
+.guide-menu {
+	display: none;
+	position: absolute;
+	top: 21px;
+	left: 0;
+	width: 178px;
+	padding: 3px;
+	border: 1px solid #626b70;
+	background: #202428;
+	box-shadow: none;
+	z-index: 40;
+}
+.guide-option {
+	display: block;
+	width: 100%;
+	height: 20px;
+	overflow: hidden;
+	padding: 2px 5px;
+	border: 0;
+	background: #252a2e;
+	color: var(--bedrock-text);
+	text-align: left;
+	white-space: nowrap;
+}
+.guide-option:hover { background: var(--bedrock-selected-bg); color: #ffffff; }
+.guide-option.on { color: var(--bedrock-accent-light); }
+.guide-section { margin: 4px 0 2px; padding-left: 4px; color: var(--bedrock-muted); }
+.guide-preset-row { display: flex; flex-direction: row; gap: 2px; }
+.guide-preset {
+	flex: 1 1 0;
+	min-width: 0;
+	height: 18px;
+	padding: 0;
+	border: 1px solid #55707a;
+	background: #2c3236;
+	color: var(--bedrock-text);
+	text-align: center;
+}
+.guide-preset:hover { border-color: var(--bedrock-green-bright); background: #3a4145; }
+.guide-preset.active { border-color: var(--bedrock-green-bright); background: var(--bedrock-selected-bg); color: var(--bedrock-accent-light); }
+.guide-step-row { display: flex; flex-direction: row; align-items: center; gap: 3px; margin-top: 3px; }
+.guide-step {
+	flex: 0 0 30px;
+	width: 30px;
+	height: 18px;
+	padding: 0;
+	border: 1px solid #55707a;
+	background: #2c3236;
+	color: var(--bedrock-text);
+	text-align: center;
+}
+.guide-step:hover { border-color: var(--bedrock-green-bright); background: #3a4145; }
+.guide-spacing-value { flex: 1 1 auto; min-width: 0; color: var(--bedrock-accent-light); text-align: center; white-space: nowrap; overflow: hidden; }
+.guide-hint { margin: 4px 0 0; padding: 0 4px; color: var(--bedrock-muted); font-size: 8px; line-height: 1.3; white-space: normal; }
 #connection-mode { left: 8px; width: 58px; }
 #connection-mode:hover { border-color: var(--bedrock-green-bright); }
 #connection-type { left: 70px; width: 46px; }

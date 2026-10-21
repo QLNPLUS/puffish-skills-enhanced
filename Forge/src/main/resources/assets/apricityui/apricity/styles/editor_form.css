@@ -207,6 +207,43 @@ button[disabled] { color: #7f888c; border-color: #454c50; background: #292e31; }
 .reward-detail .field-label { flex-basis: auto; }
 .reward-detail .field-area.code { width: 100%; height: 260px; min-height: 180px; max-height: 58vh; }
 
+.attribute-insert-wrap { position: relative; }
+.attribute-row { align-items: center; margin: 2px 0 4px; }
+.attribute-toggle { flex: 0 0 auto; min-width: 74px; }
+.attribute-toggle.active { border-color: var(--bedrock-green-bright); background: var(--bedrock-selected-bg); }
+.attribute-hint { flex: 1 1 auto; margin: 0; }
+.attribute-menu {
+	display: none;
+	position: absolute;
+	top: 26px;
+	left: 0;
+	width: 320px;
+	max-width: 100%;
+	max-height: 200px;
+	overflow-x: hidden;
+	overflow-y: auto;
+	padding: 2px;
+	border: 1px solid var(--bedrock-border);
+	background: var(--bedrock-panel);
+	box-shadow: 0 3px 10px rgba(0, 0, 0, .6);
+	z-index: 6;
+}
+.attribute-option {
+	display: block;
+	width: 100%;
+	height: 22px;
+	overflow: hidden;
+	padding: 2px 6px;
+	border: 0;
+	background: #252a2e;
+	color: var(--bedrock-text);
+	text-align: left;
+	white-space: nowrap;
+}
+.attribute-option:hover { background: var(--bedrock-selected-bg); color: #ffffff; }
+.attribute-name { display: inline-block; max-width: 54%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.attribute-id { display: inline-block; max-width: 44%; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; color: var(--bedrock-muted); font-size: 8px; }
+
 .icon-value-row { align-items: center; }
 .icon-value-row .field-input { min-width: 80px; }
 .icon-value-row button { flex: 0 0 auto; }

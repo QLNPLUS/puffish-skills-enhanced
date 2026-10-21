@@ -45,6 +45,13 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private static final int ADVANCEMENT_FRAME_SIZE = 26;
 	private static final int ADVANCEMENT_SHEET_SIZE = 256;
 	private static final int ICON_SIZE = 16;
+	private static final int GUIDE_DEFAULT_SPACING = 32;
+	private static final int GUIDE_MIN_SPACING = 4;
+	private static final int GUIDE_MAX_SPACING = 256;
+	private static final double GUIDE_DRAG_TOLERANCE = 4.0;
+	private static final int GUIDE_LINE_COLOR = 0x30ffffff;
+	private static final int GUIDE_LINE_ORIGIN_COLOR = 0x66ffffff;
+	private static final int GUIDE_LINE_LIMIT = 4096;
 	private static final int HIT_MASK_NODE_LIMIT = 120;
 	private static final int HIT_MASK_BOUNDARY = 0x663dd17a;
 	private static final int HIT_MASK_BOX = 0x66d14a3d;
@@ -125,6 +132,14 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private long highlightUntilNanos;
 	private List<String> availableCategories = List.of();
 	private String selectedCategory;
+	private boolean guideVerticalVisible;
+	private boolean guideHorizontalVisible;
+	private int guideSpacing = GUIDE_DEFAULT_SPACING;
+	private double guideOffsetX;
+	private double guideOffsetY;
+	private boolean draggingGuides;
+	private boolean guideDragAxisX;
+	private boolean guideDragAxisY;
 
 	public SkillsEditorScreen(EditorDocument document, Consumer<EditorDocument> saveHandler) {
 		this(document, saveHandler, saveHandler, () -> { }, false, null, () -> false);
@@ -618,6 +633,56 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		status = "画布已居中并重置为 100%";
 	}
 
+	public boolean isGuideVerticalVisible() {
+		return guideVerticalVisible;
+	}
+
+	public boolean isGuideHorizontalVisible() {
+		return guideHorizontalVisible;
+	}
+
+	public boolean isGuideVisible() {
+		return guideVerticalVisible || guideHorizontalVisible;
+	}
+
+	public int getGuideSpacing() {
+		return guideSpacing;
+	}
+
+	public void toggleGuideVertical() {
+		guideVerticalVisible = !guideVerticalVisible;
+		status = guideStatusText();
+	}
+
+	public void toggleGuideHorizontal() {
+		guideHorizontalVisible = !guideHorizontalVisible;
+		status = guideStatusText();
+	}
+
+	/** Clamps and applies the guide pitch in canvas pixels; returns the value actually used. */
+	public int setGuideSpacing(int spacing) {
+		guideSpacing = Math.max(GUIDE_MIN_SPACING, Math.min(GUIDE_MAX_SPACING, spacing));
+		if (!isGuideVisible()) {
+			guideHorizontalVisible = true;
+			guideVerticalVisible = true;
+		}
+		status = guideStatusText();
+		return guideSpacing;
+	}
+
+	public void resetGuideOffset() {
+		guideOffsetX = 0.0;
+		guideOffsetY = 0.0;
+		status = guideStatusText();
+	}
+
+	private String guideStatusText() {
+		var mode = !isGuideVisible() ? "参考线已关闭"
+				: guideVerticalVisible && guideHorizontalVisible ? "参考线：横竖"
+				: guideVerticalVisible ? "参考线：仅竖向" : "参考线：仅横向";
+		return mode + "，间距 " + guideSpacing + "px";
+	}
+
 	public String getConnectionModeLabel() {
 		return EditorLanguage.translate("连线模式");
 	}
@@ -990,6 +1055,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			} finally {
 				matrices.pop();
 			}
+			drawGuides(context, clipLeft, clipTop, clipRight, clipBottom);
 			if (SkillHitBoxSettings.editorOverlayEnabled()) {
 				// Screen space, still inside the canvas scissor: the overlay must stay crisp at any zoom.
 				drawHitMaskOverlay(context);
@@ -1341,6 +1407,90 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		} else {
 			context.drawTexture(textureId, drawX, drawY, 0, 0, drawWidth, drawHeight, drawWidth, drawHeight);
 		}
+	}
+
+	/**
+	 * Draws the alignment guides in screen space so they stay one pixel wide at any zoom while still
+	 * following the canvas pan and scale, which is what makes them usable as a pixel ruler.
+	 */
+	private void drawGuides(DrawContext context, int clipLeft, int clipTop, int clipRight, int clipBottom) {
+		if (!isGuideVisible()) {
+			return;
+		}
+		var spacing = Math.max(GUIDE_MIN_SPACING, Math.min(GUIDE_MAX_SPACING, guideSpacing));
+		var originX = canvasCenterX() + panX;
+		var originY = canvasCenterY() + panY;
+		if (guideVerticalVisible) {
+			var firstWorld = (clipLeft - originX) / scale;
+			var lastWorld = (clipRight - originX) / scale;
+			var start = (long) Math.ceil((firstWorld - guideOffsetX) / spacing);
+			var drawn = 0;
+			for (var index = start; drawn < GUIDE_LINE_LIMIT; index++, drawn++) {
+				var world = guideOffsetX + index * spacing;
+				if (world > lastWorld) {
+					break;
+				}
+				var screenX = (int) Math.round(originX + world * scale);
+				if (screenX < clipLeft || screenX >= clipRight) {
+					continue;
+				}
+				context.fill(screenX, clipTop, screenX + 1, clipBottom,
+						index == 0L ? GUIDE_LINE_ORIGIN_COLOR : GUIDE_LINE_COLOR);
+			}
+		}
+		if (guideHorizontalVisible) {
+			var firstWorld = (clipTop - originY) / scale;
+			var lastWorld = (clipBottom - originY) / scale;
+			var start = (long) Math.ceil((firstWorld - guideOffsetY) / spacing);
+			var drawn = 0;
+			for (var index = start; drawn < GUIDE_LINE_LIMIT; index++, drawn++) {
+				var world = guideOffsetY + index * spacing;
+				if (world > lastWorld) {
+					break;
+				}
+				var screenY = (int) Math.round(originY + world * scale);
+				if (screenY < clipTop || screenY >= clipBottom) {
+					continue;
+				}
+				context.fill(clipLeft, screenY, clipRight, screenY + 1,
+						index == 0L ? GUIDE_LINE_ORIGIN_COLOR : GUIDE_LINE_COLOR);
+			}
+		}
+	}
+
+	private double distanceToVerticalGuide(double screenX) {
+		var spacing = Math.max(GUIDE_MIN_SPACING, Math.min(GUIDE_MAX_SPACING, guideSpacing));
+		var originX = canvasCenterX() + panX;
+		var position = (screenX - originX) / scale - guideOffsetX;
+		var nearest = Math.rint(position / spacing) * spacing + guideOffsetX;
+		return Math.abs(originX + nearest * scale - screenX);
+	}
+
+	private double distanceToHorizontalGuide(double screenY) {
+		var spacing = Math.max(GUIDE_MIN_SPACING, Math.min(GUIDE_MAX_SPACING, guideSpacing));
+		var originY = canvasCenterY() + panY;
+		var position = (screenY - originY) / scale - guideOffsetY;
+		var nearest = Math.rint(position / spacing) * spacing + guideOffsetY;
+		return Math.abs(originY + nearest * scale - screenY);
+	}
+
+	private void beginGuideDrag(double mouseX, double mouseY) {
+		var onVerticalLine = guideVerticalVisible && distanceToVerticalGuide(mouseX) <= GUIDE_DRAG_TOLERANCE;
+		var onHorizontalLine = guideHorizontalVisible && distanceToHorizontalGuide(mouseY) <= GUIDE_DRAG_TOLERANCE;
+		// Grabbing a single line moves only that axis; grabbing empty space moves the whole pattern.
+		guideDragAxisX = guideVerticalVisible && (onVerticalLine || !onHorizontalLine);
+		guideDragAxisY = guideHorizontalVisible && (onHorizontalLine || !onVerticalLine);
+		draggingGuides = true;
+		lastMouseX = mouseX;
+		lastMouseY = mouseY;
+		status = "拖动以移动参考线，松开完成";
+	}
+
+	private void endGuideDrag() {
+		draggingGuides = false;
+		guideDragAxisX = false;
+		guideDragAxisY = false;
+		status = "参考线位置：X " + Math.round(guideOffsetX) + "，Y " + Math.round(guideOffsetY);
 	}
 
 	private void drawConnections(DrawContext context) {
@@ -1953,6 +2103,9 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	public void finishActiveCanvasGesture() {
+		if (draggingGuides) {
+			endGuideDrag();
+		}
 		if (pendingShiftClickSkill != null) {
 			draggingSkill = null;
 			draggingSelectedGroup = false;
@@ -2170,6 +2323,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		if (!inCanvas(mouseX, mouseY)) {
 			return false;
 		}
+		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && Screen.hasAltDown() && isGuideVisible()) {
+			beginGuideDrag(mouseX, mouseY);
+			return true;
+		}
 		var skillId = skillAt(mouseX, mouseY);
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1) {
 			if (connectionMode) {
@@ -2326,6 +2483,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 
 	@Override
 	public boolean mouseReleased(double mouseX, double mouseY, int button) {
+		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && draggingGuides) {
+			endGuideDrag();
+			return true;
+		}
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && draggingPaletteDefinition != null) {
 			var definitionId = draggingPaletteDefinition;
 			if (paletteDragMoved && inCanvas(mouseX, mouseY)) {
@@ -2417,6 +2578,14 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 
 	@Override
 	public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && draggingGuides) {
+			if (guideDragAxisX) guideOffsetX += (mouseX - lastMouseX) / scale;
+			if (guideDragAxisY) guideOffsetY += (mouseY - lastMouseY) / scale;
+			lastMouseX = mouseX;
+			lastMouseY = mouseY;
+			status = "参考线位置：X " + Math.round(guideOffsetX) + "，Y " + Math.round(guideOffsetY);
+			return true;
+		}
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && draggingPaletteDefinition != null) {
 			if (Math.hypot(mouseX - paletteDragStartX, mouseY - paletteDragStartY) >= 4.0) {
 				paletteDragMoved = true;

@@ -17,6 +17,29 @@
 			<div id="category-menu" class="category-menu"></div>
 		</div>
 		<button id="import-category" class="toolbar-button" type="button" data-action="import-category">导入分类</button>
+		<div id="guide-picker">
+			<button id="guide-picker-toggle" class="toolbar-button" type="button" data-action="toggle-guide-menu" title="参考线设置">参考线 ▾</button>
+			<div id="guide-menu" class="guide-menu">
+				<button id="guide-toggle-vertical" class="guide-option" type="button" data-action="toggle-guide-vertical">竖向参考线</button>
+				<button id="guide-toggle-horizontal" class="guide-option" type="button" data-action="toggle-guide-horizontal">横向参考线</button>
+				<div id="guide-section" class="guide-section">间距（像素）</div>
+				<div class="guide-preset-row">
+					<button class="guide-preset" type="button" data-action="set-guide-spacing" data-spacing="8">8</button>
+					<button class="guide-preset" type="button" data-action="set-guide-spacing" data-spacing="16">16</button>
+					<button class="guide-preset" type="button" data-action="set-guide-spacing" data-spacing="24">24</button>
+					<button class="guide-preset" type="button" data-action="set-guide-spacing" data-spacing="32">32</button>
+					<button class="guide-preset" type="button" data-action="set-guide-spacing" data-spacing="48">48</button>
+					<button class="guide-preset" type="button" data-action="set-guide-spacing" data-spacing="64">64</button>
+				</div>
+				<div class="guide-step-row">
+					<button class="guide-step" type="button" data-action="adjust-guide-spacing" data-delta="-4" title="间距减 4 像素">−4</button>
+					<div id="guide-spacing-value" class="guide-spacing-value">32 px</div>
+					<button class="guide-step" type="button" data-action="adjust-guide-spacing" data-delta="4" title="间距加 4 像素">+4</button>
+				</div>
+				<button class="guide-option" type="button" data-action="reset-guide-offset">复位参考线位置</button>
+				<p id="guide-hint" class="guide-hint">按住 Alt 拖动画布可移动参考线</p>
+			</div>
+		</div>
 		<div id="editor-title"></div>
 		<button id="help-editor" class="toolbar-button" type="button" data-action="help" title="编辑器操作说明">*</button>
 		<button id="ui-zoom-in" class="toolbar-button ui-zoom-button" type="button" data-action="ui-zoom-in" title="放大编辑器界面">+</button>

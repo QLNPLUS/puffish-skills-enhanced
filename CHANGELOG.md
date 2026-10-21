@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added canvas alignment guides. The toolbar's Guides menu switches horizontal and vertical guides on and off separately and sets their pixel spacing from presets or ±4 steps. Guides stay locked to canvas coordinates, so panning and zooming move them with the graph; hold Alt and drag to move the guide pattern (grabbing a single line moves only that axis), and Reset Guide Position returns them to the canvas origin.
+- Added an Insert Attribute dropdown to the reward editor that lists every attribute registered by the game and its mods. Choosing one writes it into the reward JSON as `data.attribute` and adds the default `value` and `operation`; a reward of another type is converted to an attribute reward first, keeping reward-level fields such as `required`.
+
 ## 0.9.2
 
 - Fixed the editor's resource reload action so it refreshes client-enabled packs, including textures and models, while still reloading the server skill data pack.

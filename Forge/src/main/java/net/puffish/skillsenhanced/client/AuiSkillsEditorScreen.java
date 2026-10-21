@@ -34,6 +34,11 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 	private Boolean lastConnectionActive;
 	private String lastPreview;
 	private boolean categoryMenuOpen;
+	private boolean guideMenuOpen;
+	private Boolean lastGuideVerticalUi;
+	private Boolean lastGuideHorizontalUi;
+	private Integer lastGuideSpacingUi;
+	private Boolean lastGuideToggleActive;
 	private Document lastThemedDocument;
 	private EditorTheme.ColorTheme lastAppliedTheme;
 	private Document lastThemeButtonDocument;
@@ -266,6 +271,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		}
 		populateDefinitionRows(page);
 		populateCategoryMenu(page);
+		setGuideMenuOpen(guideMenuOpen, page);
 		refreshLabels(page);
 	}
 
@@ -280,6 +286,10 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		lastTitle = null;
 		lastConnectionMode = null;
 		lastPreview = null;
+		lastGuideVerticalUi = null;
+		lastGuideHorizontalUi = null;
+		lastGuideSpacingUi = null;
+		lastGuideToggleActive = null;
 		page.addEventListener("mousedown", this::onMouseDown);
 		page.addEventListener("mousemove", this::onMouseMove);
 		page.addEventListener("mouseup", this::onMouseUp);
@@ -303,6 +313,12 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 				populateCategoryMenu(getLinkedDocument());
 			}
 			case "import-category" -> requestBeforeLeaving(canvas::importSelectedCategory);
+			case "toggle-guide-menu" -> setGuideMenuOpen(!guideMenuOpen, getLinkedDocument());
+			case "toggle-guide-vertical" -> canvas.toggleGuideVertical();
+			case "toggle-guide-horizontal" -> canvas.toggleGuideHorizontal();
+			case "set-guide-spacing" -> applyGuideSpacing(actionElement.getAttribute("data-spacing"));
+			case "adjust-guide-spacing" -> adjustGuideSpacing(actionElement.getAttribute("data-delta"));
+			case "reset-guide-offset" -> canvas.resetGuideOffset();
 			case "connections" -> canvas.toggleConnectionMode();
 			case "exclusive" -> canvas.toggleExclusiveConnection();
 			case "direction" -> canvas.toggleBidirectional();
@@ -408,8 +424,12 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		var actionElement = closestAttribute(event.target, "data-action");
 		var action = actionElement == null ? "" : actionElement.getAttribute("data-action");
 		var overCategoryMenu = insideCategoryMenu(x, y);
+		var overGuideMenu = insideGuideMenu(x, y);
 		if (categoryMenuOpen && !overCategoryMenu && !"toggle-category-menu".equals(action)) {
 			setCategoryMenuOpen(false, getLinkedDocument());
+		}
+		if (guideMenuOpen && !overGuideMenu && !"toggle-guide-menu".equals(action)) {
+			setGuideMenuOpen(false, getLinkedDocument());
 		}
 		if (canvas.isContextMenuOpen()) {
 			event.preventDefault();
@@ -437,6 +457,10 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 				event.preventDefault();
 				handleAction(actionElement);
 			}
+			return;
+		}
+		if (overGuideMenu) {
+			// Menu clicks are handled above through data-action; only keep the canvas from panning.
 			return;
 		}
 		if (overCategoryMenu) {
@@ -470,6 +494,9 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 			return;
 		}
 		if (insideCategoryMenu(mouse.clientX, mouse.clientY)) {
+			return;
+		}
+		if (insideGuideMenu(mouse.clientX, mouse.clientY)) {
 			return;
 		}
 		if (!insideEditorInput(mouse.clientX, mouse.clientY)) {
@@ -566,6 +593,95 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		}
 	}
 
+	private void applyGuideSpacing(String rawSpacing) {
+		try {
+			canvas.setGuideSpacing(Integer.parseInt(rawSpacing == null ? "" : rawSpacing.trim()));
+		} catch (NumberFormatException ignored) {
+			// The menu only sends numeric preset values, so a malformed attribute keeps the spacing as is.
+		}
+	}
+
+	private void adjustGuideSpacing(String rawDelta) {
+		try {
+			canvas.setGuideSpacing(canvas.getGuideSpacing() + Integer.parseInt(rawDelta == null ? "" : rawDelta.trim()));
+		} catch (NumberFormatException ignored) {
+			// See applyGuideSpacing: ignore malformed deltas instead of failing the click.
+		}
+	}
+
+	private void setGuideMenuOpen(boolean open, Document page) {
+		guideMenuOpen = open;
+		if (page == null) {
+			return;
+		}
+		var menu = page.getElementById("guide-menu");
+		if (menu != null) {
+			menu.setInlineStyleProperty("display", open ? "block" : "none");
+		}
+	}
+
+	private boolean insideGuideMenu(double x, double y) {
+		if (!guideMenuOpen) {
+			return false;
+		}
+		var page = getLinkedDocument();
+		var menu = page == null ? null : page.getElementById("guide-menu");
+		if (menu == null || !menu.isVisible) {
+			return false;
+		}
+		var bounds = menu.getBoundingClientRect();
+		return x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
+	}
+
+	/** Mirrors the canvas guide state into the toolbar dropdown without rebuilding the page. */
+	private void refreshGuideMenu(Document page) {
+		if (page == null) {
+			return;
+		}
+		setStaticText(page, "guide-picker-toggle", "参考线 ▾");
+		setStaticText(page, "guide-section", "间距（像素）");
+		setStaticText(page, "guide-hint", "按住 Alt 拖动画布可移动参考线");
+		var vertical = canvas.isGuideVerticalVisible();
+		if (!Boolean.valueOf(vertical).equals(lastGuideVerticalUi)) {
+			setGuideOption(page, "guide-toggle-vertical", vertical, "竖向参考线");
+			lastGuideVerticalUi = vertical;
+		}
+		var horizontal = canvas.isGuideHorizontalVisible();
+		if (!Boolean.valueOf(horizontal).equals(lastGuideHorizontalUi)) {
+			setGuideOption(page, "guide-toggle-horizontal", horizontal, "横向参考线");
+			lastGuideHorizontalUi = horizontal;
+		}
+		var spacing = canvas.getGuideSpacing();
+		if (!Integer.valueOf(spacing).equals(lastGuideSpacingUi)) {
+			setText(page, "guide-spacing-value", spacing + " px");
+			for (var preset : page.querySelectorAll(".guide-preset")) {
+				var selected = Integer.toString(spacing).equals(preset.getAttribute("data-spacing"));
+				preset.setAttribute("class", selected ? "guide-preset active" : "guide-preset");
+			}
+			lastGuideSpacingUi = spacing;
+		}
+		var active = canvas.isGuideVisible();
+		if (!Boolean.valueOf(active).equals(lastGuideToggleActive)) {
+			var toggle = page.getElementById("guide-picker-toggle");
+			if (toggle != null) {
+				toggle.setAttribute("class", active ? "toolbar-button active" : "toolbar-button");
+			}
+			lastGuideToggleActive = active;
+		}
+	}
+
+	private void setGuideOption(Document page, String id, boolean on, String label) {
+		var element = page.getElementById(id);
+		if (element == null) {
+			return;
+		}
+		element.setAttribute("class", on ? "guide-option on" : "guide-option");
+		var text = EditorLanguage.translate(on ? "✓ " + label : label);
+		if (!text.equals(element.getTextContent())) {
+			element.setTextContent(text);
+		}
+	}
+
 	private boolean insideCategoryMenu(double x, double y) {
 		if (!categoryMenuOpen) {
 			return false;
@@ -596,6 +712,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		var helpButton = page.getElementById("help-editor");
 		if (helpButton != null) helpButton.setAttribute("title", EditorLanguage.translate("编辑器操作说明"));
 		refreshUiZoomButtonLabels(page);
+		refreshGuideMenu(page);
 		setStaticText(page, "close-editor", "关闭");
 		setStaticText(page, "library-title", "技能库");
 		setStaticText(page, "library-help", "拖入画布放置 · …编辑");
