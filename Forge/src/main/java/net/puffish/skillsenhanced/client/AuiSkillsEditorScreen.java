@@ -641,6 +641,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		setStaticText(page, "guide-picker-toggle", "参考线 ▾");
 		setStaticText(page, "guide-section", "间距（像素）");
 		setStaticText(page, "guide-hint", "按住 Alt 拖动画布可移动参考线");
+		setStaticText(page, "guide-reset-offset", "复位参考线位置");
 		var vertical = canvas.isGuideVerticalVisible();
 		if (!Boolean.valueOf(vertical).equals(lastGuideVerticalUi)) {
 			setGuideOption(page, "guide-toggle-vertical", vertical, "竖向参考线");
@@ -665,6 +666,8 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 			var toggle = page.getElementById("guide-picker-toggle");
 			if (toggle != null) {
 				toggle.setAttribute("class", active ? "toolbar-button active" : "toolbar-button");
+				toggle.setAttribute("title", EditorLanguage.translate("参考线设置"));
+				toggle.setAttribute("aria-label", EditorLanguage.translate("参考线设置"));
 			}
 			lastGuideToggleActive = active;
 		}
