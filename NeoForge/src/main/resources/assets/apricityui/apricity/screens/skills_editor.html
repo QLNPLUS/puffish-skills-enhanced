@@ -1,0 +1,78 @@
+<!doctype html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<meta name="aui-font-mode" content="mc">
+	<meta name="aui-viewport" content="mode=gui,user-scalable=false">
+	<meta name="aui-mouse-events" content="intercept">
+	<link rel="stylesheet" href="/styles/skills_editor.css">
+</head>
+<body>
+	<header id="toolbar">
+		<button id="add-skill" class="toolbar-button" type="button" data-action="create-skill">新增技能</button>
+		<button id="category-settings" class="toolbar-button" type="button" data-action="category">分类设置</button>
+		<button id="create-category" class="toolbar-button" type="button" data-action="new-category">新建分类</button>
+		<div id="category-picker">
+			<button id="category-picker-toggle" class="toolbar-button" type="button" data-action="toggle-category-menu">选择分类 ▾</button>
+			<div id="category-menu" class="category-menu"></div>
+		</div>
+		<button id="import-category" class="toolbar-button" type="button" data-action="import-category">导入分类</button>
+		<div id="guide-picker">
+			<button id="guide-picker-toggle" class="toolbar-button" type="button" data-action="toggle-guide-menu" title="参考线设置">参考线 ▾</button>
+			<div id="guide-menu" class="guide-menu">
+				<button id="guide-toggle-vertical" class="guide-option" type="button" data-action="toggle-guide-vertical">竖向参考线</button>
+				<button id="guide-toggle-horizontal" class="guide-option" type="button" data-action="toggle-guide-horizontal">横向参考线</button>
+				<div id="guide-section" class="guide-section">间距（像素）</div>
+				<div class="guide-preset-row">
+					<button class="guide-preset" type="button" data-action="set-guide-spacing" data-spacing="8">8</button>
+					<button class="guide-preset" type="button" data-action="set-guide-spacing" data-spacing="16">16</button>
+					<button class="guide-preset" type="button" data-action="set-guide-spacing" data-spacing="24">24</button>
+					<button class="guide-preset" type="button" data-action="set-guide-spacing" data-spacing="32">32</button>
+					<button class="guide-preset" type="button" data-action="set-guide-spacing" data-spacing="48">48</button>
+					<button class="guide-preset" type="button" data-action="set-guide-spacing" data-spacing="64">64</button>
+				</div>
+				<div class="guide-step-row">
+					<button class="guide-step" type="button" data-action="adjust-guide-spacing" data-delta="-4" title="间距减 4 像素">−4</button>
+					<div id="guide-spacing-value" class="guide-spacing-value">32 px</div>
+					<button class="guide-step" type="button" data-action="adjust-guide-spacing" data-delta="4" title="间距加 4 像素">+4</button>
+				</div>
+				<button id="guide-reset-offset" class="guide-option" type="button" data-action="reset-guide-offset">复位参考线位置</button>
+				<p id="guide-hint" class="guide-hint">按住 Alt 拖动画布可移动参考线</p>
+			</div>
+		</div>
+		<div id="editor-title"></div>
+		<button id="help-editor" class="toolbar-button" type="button" data-action="help" title="编辑器操作说明">*</button>
+		<button id="ui-zoom-in" class="toolbar-button ui-zoom-button" type="button" data-action="ui-zoom-in" title="放大编辑器界面">+</button>
+		<button id="ui-zoom-out" class="toolbar-button ui-zoom-button" type="button" data-action="ui-zoom-out" title="缩小编辑器界面">-</button>
+		<button id="reload-resources-editor" class="toolbar-button" type="button" data-action="reload-resources">资源包重载</button>
+		<button id="save-editor" class="toolbar-button" type="button" data-action="save">保存</button>
+		<button id="save-reload-editor" class="toolbar-button" type="button" data-action="save-reload">保存并重载</button>
+		<button id="close-editor" class="toolbar-button" type="button" data-action="close">关闭</button>
+	</header>
+	<aside id="library">
+		<div id="library-title">技能库</div>
+		<div id="library-help">拖入画布放置 · …编辑</div>
+		<div id="library-count">0</div>
+		<div id="definition-list"></div>
+		<div id="library-empty">创建技能后会显示在这里</div>
+	</aside>
+	<div id="editor-canvas" aria-label="技能树画布"><div id="canvas-overlays"></div></div>
+	<footer id="footer">
+		<button id="connection-mode" class="toolbar-button" type="button" data-action="connections">连线模式</button>
+		<button id="connection-type" class="toolbar-button" type="button" data-action="exclusive">普通</button>
+		<button id="connection-direction" class="toolbar-button" type="button" data-action="direction">双向</button>
+		<button id="preview-state" class="toolbar-button" type="button" data-action="preview">预览: 可用</button>
+		<div id="status"></div>
+		<div id="cursor-position"></div>
+		<div id="zoom-label">100%</div>
+		<div id="theme-colors" aria-label="主题颜色">
+			<button id="theme-green" class="theme-swatch selected" type="button" data-action="theme-color" data-theme="green" title="主题颜色：绿色" aria-label="主题颜色：绿色" aria-pressed="true"></button>
+			<button id="theme-yellow" class="theme-swatch" type="button" data-action="theme-color" data-theme="yellow" title="主题颜色：黄色" aria-label="主题颜色：黄色"></button>
+			<button id="theme-blue" class="theme-swatch" type="button" data-action="theme-color" data-theme="blue" title="主题颜色：蓝色" aria-label="主题颜色：蓝色"></button>
+			<button id="theme-cyan" class="theme-swatch" type="button" data-action="theme-color" data-theme="cyan" title="主题颜色：青色" aria-label="主题颜色：青色"></button>
+			<button id="theme-purple" class="theme-swatch" type="button" data-action="theme-color" data-theme="purple" title="主题颜色：蓝紫色" aria-label="主题颜色：蓝紫色"></button>
+			<button id="theme-pink" class="theme-swatch" type="button" data-action="theme-color" data-theme="pink" title="主题颜色：粉红色" aria-label="主题颜色：粉红色"></button>
+		</div>
+	</footer>
+</body>
+</html>

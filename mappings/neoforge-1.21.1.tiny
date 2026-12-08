@@ -1,0 +1,5 @@
+tiny	2	0	official	named
+c	chi	net/minecraft/class_1496	net/minecraft/entity/passive/AbstractHorseEntity
+	m	()Lbqk;	gU	getInventoryVanilla
+c	fhy	net/minecraft/class_329	net/minecraft/client/gui/hud/InGameHud
+	m	(Lfhz;Lfgf;)V	m	renderHotbarVanilla
