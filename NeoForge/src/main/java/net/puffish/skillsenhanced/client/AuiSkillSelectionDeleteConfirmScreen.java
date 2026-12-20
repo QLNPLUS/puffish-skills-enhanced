@@ -2,7 +2,7 @@ package net.puffish.skillsenhanced.client;
 
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screens.Screen;
 
 /** Confirmation shown before deleting the currently selected canvas instances. */
 final class AuiSkillSelectionDeleteConfirmScreen extends AuiEditorFormScreen {

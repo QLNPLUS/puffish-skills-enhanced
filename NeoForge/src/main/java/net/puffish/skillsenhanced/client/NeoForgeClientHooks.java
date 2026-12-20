@@ -2,10 +2,10 @@ package net.puffish.skillsenhanced.client;
 
 import com.google.gson.JsonParser;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.puffish.skillsenhanced.NeoForgeClientConfig;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screens.Screen;
 import net.neoforged.fml.ModList;
 import net.puffish.skillsenhanced.editor.EditorDocument;
 import net.puffish.skillsenhanced.network.SkillsEditorNetwork;
@@ -47,7 +47,7 @@ public final class NeoForgeClientHooks {
 	public static void openEditor(String json) {
 		try {
 			var document = EditorDocument.fromJson(json);
-			var client = MinecraftClient.getInstance();
+			var client = Minecraft.getInstance();
 			BooleanSupplier confirmDeletion = NeoForgeClientConfig.CONFIRM_INSTANCE_DELETION::get;
 			var auiScreen = ModList.get().isLoaded("apricityui") ? createAuiScreen(document, confirmDeletion) : null;
 			client.setScreen(auiScreen != null ? auiScreen
@@ -55,9 +55,9 @@ public final class NeoForgeClientHooks {
 							SkillsEditorNetwork::reloadResources, false, CATEGORY_ACTIONS, confirmDeletion));
 			SkillsEditorNetwork.requestCategories();
 		} catch (RuntimeException exception) {
-			var client = MinecraftClient.getInstance();
+			var client = Minecraft.getInstance();
 			if (client.player != null) {
-				client.player.sendMessage(EditorLanguage.text("无法打开技能编辑器：" + exception.getMessage()), false);
+				client.player.sendSystemMessage(EditorLanguage.text("无法打开技能编辑器：" + exception.getMessage()));
 			}
 		}
 	}
@@ -71,8 +71,8 @@ public final class NeoForgeClientHooks {
 					categories.add(entry.getAsString());
 				}
 			}
-			MinecraftClient.getInstance().execute(() -> {
-				var screen = MinecraftClient.getInstance().currentScreen;
+			Minecraft.getInstance().execute(() -> {
+				var screen = Minecraft.getInstance().screen;
 				if (screen instanceof SkillsEditorScreen editor) {
 					editor.setAvailableCategories(categories);
 				} else if (screen != null && screen.getClass().getName().equals(AUI_SCREEN)) {
@@ -89,14 +89,14 @@ public final class NeoForgeClientHooks {
 	}
 
 	public static void closeEditor() {
-		MinecraftClient.getInstance().execute(() -> {
-			var client = MinecraftClient.getInstance();
-			if (client.currentScreen instanceof SkillsEditorScreen
-					|| client.currentScreen != null && (client.currentScreen.getClass().getName().startsWith(
+		Minecraft.getInstance().execute(() -> {
+			var client = Minecraft.getInstance();
+			if (client.screen instanceof SkillsEditorScreen
+					|| client.screen != null && (client.screen.getClass().getName().startsWith(
 							"net.puffish.skillsenhanced.client.Aui")
-							|| client.currentScreen.getClass().getName().equals(
+							|| client.screen.getClass().getName().equals(
 							"net.puffish.skillsenhanced.client.CategoryPropertiesScreen")
-							|| client.currentScreen.getClass().getName().equals(
+							|| client.screen.getClass().getName().equals(
 							"net.puffish.skillsenhanced.client.EditorUnsavedChangesScreen"))) {
 				client.setScreen(null);
 			}

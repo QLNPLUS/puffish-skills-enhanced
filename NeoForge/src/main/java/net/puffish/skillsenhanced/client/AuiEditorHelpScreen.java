@@ -2,7 +2,7 @@ package net.puffish.skillsenhanced.client;
 
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screens.Screen;
 
 /** AUI help sheet displayed above the editor without replacing its state. */
 final class AuiEditorHelpScreen extends AuiEditorFormScreen {

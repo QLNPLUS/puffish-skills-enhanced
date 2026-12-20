@@ -1,5 +1,5 @@
 plugins {
-	id("dev.architectury.loom")
+	id("dev.architectury.loom-no-remap")
 }
 
 repositories {
@@ -11,15 +11,12 @@ version = "${project.properties["mod_version"]}-${project.properties["minecraft_
 group = "${project.properties["maven_group"]}"
 
 java {
-	toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+	toolchain.languageVersion.set(JavaLanguageVersion.of(25))
 	withSourcesJar()
 }
 
 dependencies {
 	minecraft("com.mojang:minecraft:${project.properties["minecraft_version"]}")
-	mappings("net.fabricmc:yarn:${project.properties["yarn_mappings"]}:v2")
-	compileOnly("net.fabricmc:fabric-loader:0.15.11")
-	compileOnly("net.fabricmc:sponge-mixin:${project.properties["mixin_version"]}")
 }
 
 loom {

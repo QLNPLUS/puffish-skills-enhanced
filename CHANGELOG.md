@@ -2,7 +2,7 @@
 
 ## 0.9.3
 
-- Ported the 0.9.3 editor feature set to NeoForge 21.1 for Minecraft 1.21.1.
+- Ported the 0.9.3 editor feature set to NeoForge 26.1.2 for Minecraft 26.1.2 (Java 25, official mappings, 26.1 render/input APIs).
 - Added alignment guides with vertical/horizontal toggles, 4-256 px spacing, Alt-drag positioning, and offset reset.
 - Added pixel-accurate hitboxes for the editor canvas and Pufferfish's own skill screen, with an optional hit-area overlay.
 - Added an attribute picker to the reward editor that inserts any registered attribute into the reward JSON.

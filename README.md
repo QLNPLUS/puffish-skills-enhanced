@@ -4,9 +4,9 @@
 
 ## 当前支持
 
-- Minecraft 1.21.1 / NeoForge 21.1.x / Java 21
-- 依赖 Pufferfish's Skills 0.19.1 或更高版本
-- 必需客户端前置 ApricityUI 1.2.0 或更高版本：技能树主界面和分类、技能、边框、奖励表单使用 AUI；画布沿用 Minecraft 原生绘制以匹配 Pufferfish 样式
+- Minecraft 26.1.2 / NeoForge 26.1.2.x / Java 25
+- 依赖 Pufferfish's Skills 0.19.2 或更高版本
+- 必需客户端前置 ApricityUI 1.3.2 或更高版本：技能树主界面和分类、技能、边框、奖励表单使用 AUI；画布沿用 Minecraft 原生绘制以匹配 Pufferfish 样式
 - 管理员指令创建和打开分类
 - 画布使用 Pufferfish's Skills 风格的 advancement 边框、真实物品/效果/纹理图标、分类背景和带箭头连线
 - 画布支持预览锁定、可用、可购买、已解锁和排斥状态
@@ -49,6 +49,6 @@ Pufferfish's Skills 使用命令奖励发放物品，例如在技能解锁时给
 
 ## 构建
 
-需要 JDK 21。NeoForge 模组产物位于 `NeoForge/build/libs/`，文件名形如
-`puffish-skills-enhanced-neoforge-1.21.1-0.9.3.jar`。首次构建会通过 Architectury Loom
-下载并重映射 Minecraft 1.21.1 / NeoForge 21.1.252，耗时较长。
+需要 JDK 25。NeoForge 模组产物位于 `NeoForge/build/libs/`，文件名形如
+`puffish-skills-enhanced-neoforge-26.1.2-0.9.3.jar`。Minecraft 26.1.2 已不再混淆，
+构建使用 Architectury Loom 的 `loom-no-remap` 模式，无需 Yarn 映射。

@@ -5,9 +5,9 @@ import com.sighs.apricityui.event.MouseEvent;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
 import com.sighs.apricityui.screen.ApricityScreen;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
 import org.lwjgl.glfw.GLFW;
 
 /** Shared AUI shell and form helpers for the editor's secondary windows. */
@@ -26,16 +26,16 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	@Override
 	protected void init() {
 		super.init();
-		var client = MinecraftClient.getInstance();
-		EditorTheme.loadIfNeeded(client.runDirectory.toPath());
+		var client = Minecraft.getInstance();
+		EditorTheme.loadIfNeeded(client.gameDirectory.toPath());
 		var page = getLinkedDocument();
 		applyEditorViewport(page);
 		populatePage(page);
 	}
 
 	@Override
-	public void resize(MinecraftClient client, int width, int height) {
-		super.resize(client, width, height);
+	public void resize(int width, int height) {
+		super.resize(width, height);
 		var page = getLinkedDocument();
 		applyEditorViewport(page);
 		populatePage(page);
@@ -48,7 +48,7 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
 		var page = getLinkedDocument();
 		applyTheme(page);
 		if (overlayParent != null) {
@@ -57,33 +57,33 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 				renderNestedOverlayBarrier(context);
 			}
 		}
-		var matrices = context.getMatrices();
-		matrices.push();
-		matrices.translate(0.0, 0.0, documentZ());
+		var matrices = context.pose();
+		matrices.pushMatrix();
+		matrices.translate(0.0f, 0.0f);
 		var documentStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.AUI_DOCUMENT);
 		try {
-			super.render(context, mouseX, mouseY, delta);
-			context.draw();
+			super.extractRenderState(context, mouseX, mouseY, delta);
+			UiDraw.flush(context);
 		} finally {
-			matrices.pop();
+			matrices.popMatrix();
 			EditorRenderDiagnostics.record(EditorRenderDiagnostics.AUI_DOCUMENT, documentStarted);
 		}
 		AuiRuntimeDiagnostics.capture(this, page, overlayParent,
 				overlayParent instanceof ApricityScreen, documentZ());
 		if (!EditorOverlayNavigation.isRenderingBehind()) {
-			EditorRenderDiagnostics.renderOverlay(context, textRenderer, 8, 8, width);
+			EditorRenderDiagnostics.renderOverlay(context, font, 8, 8, width);
 		}
 	}
 
-	private void renderNestedOverlayBarrier(DrawContext context) {
-		var matrices = context.getMatrices();
-		matrices.push();
+	private void renderNestedOverlayBarrier(GuiGraphicsExtractor context) {
+		var matrices = context.pose();
+		matrices.pushMatrix();
 		try {
-			matrices.translate(0.0, 0.0, documentZ() - 1.0f);
+			matrices.translate(0.0f, 0.0f);
 			context.fill(0, 0, width, height, 0x00000000);
-			context.draw();
+			UiDraw.flush(context);
 		} finally {
-			matrices.pop();
+			matrices.popMatrix();
 		}
 	}
 
@@ -96,7 +96,10 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 	}
 
 	@Override
-	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		int keyCode = event.key();
+		int scanCode = event.scancode();
+		int modifiers = event.modifiers();
 		if (keyCode == GLFW.GLFW_KEY_F8) {
 			EditorRenderDiagnostics.toggle();
 			return true;
@@ -109,7 +112,7 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 			back();
 			return true;
 		}
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		return super.keyPressed(event);
 	}
 
 	protected abstract String title();
@@ -250,11 +253,11 @@ abstract class AuiEditorFormScreen extends ApricityScreen {
 		if (screen instanceof AuiEditorFormScreen formScreen) {
 			formScreen.setOverlayParent(this);
 		}
-		EditorOverlayNavigation.open(MinecraftClient.getInstance(), this, screen);
+		EditorOverlayNavigation.open(Minecraft.getInstance(), this, screen);
 	}
 
 	protected final void returnTo(Screen screen) {
-		MinecraftClient.getInstance().setScreen(screen);
+		Minecraft.getInstance().setScreen(screen);
 	}
 
 	protected final String field(String id, String label, String value) {

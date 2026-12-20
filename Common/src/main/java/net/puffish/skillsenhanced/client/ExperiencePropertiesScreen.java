@@ -3,20 +3,20 @@ package net.puffish.skillsenhanced.client;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
 import net.puffish.skillsenhanced.editor.EditorDocument;
 
 /** Edits the optional experience.json configuration for a category. */
 public final class ExperiencePropertiesScreen extends Screen implements EditorHistoryContext {
 	private final EditorDocument document;
 	private final Screen returnScreen;
-	private TextFieldWidget levelLimitField;
-	private TextFieldWidget curveField;
-	private TextFieldWidget sourcesField;
+	private EditBox levelLimitField;
+	private EditBox curveField;
+	private EditBox sourcesField;
 	private boolean resetOnDeath;
 	private String curveType;
 	private String error = "";
@@ -41,29 +41,29 @@ public final class ExperiencePropertiesScreen extends Screen implements EditorHi
 		var curveValue = curveType.equals("values") ? valuesString(config, data) : stringAt(data, "expression", "level + 10");
 		var sources = config.has("sources") && config.get("sources").isJsonArray()
 				? config.getAsJsonArray("sources") : new JsonArray();
-		levelLimitField = addDrawableChild(field(left + 124, 66, 100, integerString(config, "level_limit", "")));
-		curveField = addDrawableChild(field(left + 212, 112, 250, curveValue));
+		levelLimitField = addRenderableWidget(field(left + 124, 66, 100, integerString(config, "level_limit", "")));
+		curveField = addRenderableWidget(field(left + 212, 112, 250, curveValue));
 		curveField.setMaxLength(8192);
-		sourcesField = addDrawableChild(field(left + 12, 187, 450, sources.toString()));
+		sourcesField = addRenderableWidget(field(left + 12, 187, 450, sources.toString()));
 		sourcesField.setMaxLength(32767);
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("死亡时重置经验: " + yesNo(resetOnDeath)), button -> {
+		addRenderableWidget(Button.builder(EditorLanguage.text("死亡时重置经验: " + yesNo(resetOnDeath)), button -> {
 			resetOnDeath = !resetOnDeath;
 			button.setMessage(EditorLanguage.text("死亡时重置经验: " + yesNo(resetOnDeath)));
-		}).dimensions(left + 244, 66, 180, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("每级经验类型: " + curveType), button -> {
+		}).bounds(left + 244, 66, 180, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("每级经验类型: " + curveType), button -> {
 			curveType = curveType.equals("expression") ? "values" : "expression";
 			button.setMessage(EditorLanguage.text("每级经验类型: " + curveType));
-		}).dimensions(left + 12, 92, 194, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存经验设置"), button -> save())
-				.dimensions(left + 226, height - 36, 122, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("返回"), button -> returnToParent())
-				.dimensions(left + 356, height - 36, 106, 20).build());
+		}).bounds(left + 12, 92, 194, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("保存经验设置"), button -> save())
+				.bounds(left + 226, height - 36, 122, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("返回"), button -> returnToParent())
+				.bounds(left + 356, height - 36, 106, 20).build());
 	}
 
-	private TextFieldWidget field(int x, int y, int width, String value) {
-		var field = new TextFieldWidget(textRenderer, x, y, width, 20, EditorLanguage.text(""));
+	private EditBox field(int x, int y, int width, String value) {
+		var field = new EditBox(font, x, y, width, 20, EditorLanguage.text(""));
 		field.setMaxLength(8192);
-		field.setText(value);
+		field.setValue(value);
 		return field;
 	}
 
@@ -74,12 +74,12 @@ public final class ExperiencePropertiesScreen extends Screen implements EditorHi
 		}
 		try {
 			var current = document.getExperienceConfig();
-			var limitText = levelLimitField.getText().trim();
+			var limitText = levelLimitField.getValue().trim();
 			var limit = limitText.isBlank() ? null : Integer.parseInt(limitText);
 			if (limit != null && limit <= 0) throw new NumberFormatException("level_limit");
-			var curveValue = curveField.getText().trim();
+			var curveValue = curveField.getValue().trim();
 			if (curveValue.isBlank()) throw new IllegalArgumentException("每级经验曲线不能为空");
-			var sourcesElement = JsonParser.parseString(sourcesField.getText());
+			var sourcesElement = JsonParser.parseString(sourcesField.getValue());
 			if (!sourcesElement.isJsonArray()) throw new IllegalArgumentException("经验来源必须是 JSON 数组");
 			validateSources(sourcesElement.getAsJsonArray());
 
@@ -131,7 +131,7 @@ public final class ExperiencePropertiesScreen extends Screen implements EditorHi
 	}
 
 	private void returnToParent() {
-		if (client != null) client.setScreen(returnScreen);
+		if (minecraft != null) minecraft.setScreen(returnScreen);
 	}
 
 	private EditorHistoryContext parentHistoryContext() {
@@ -147,39 +147,42 @@ public final class ExperiencePropertiesScreen extends Screen implements EditorHi
 	}
 
 	@Override
-	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+	public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
+		double mouseX = event.x();
+		double mouseY = event.y();
+		int button = event.button();
 		document.beginUndoableEdit();
 		try {
-			return super.mouseClicked(mouseX, mouseY, button);
+			return super.mouseClicked(event, doubled);
 		} finally {
 			document.endUndoableEdit();
 		}
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
 		EditorOverlayNavigation.renderBehind(returnScreen, context, mouseX, mouseY, delta, width, height);
 		var left = width / 2 - 242;
 		context.fill(left, 30, left + 484, height - 18, 0xff202630);
-		context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text("experience.json · "
+		UiDraw.centeredText(context, font, EditorLanguage.text("experience.json · "
 				+ document.getNamespace() + ":" + document.getCategoryId()), width / 2, 38, 0xffffffff);
 		label(context, "最高等级（留空不限）", left + 12, 70);
 		label(context, "每级经验表达式或数值列表", left + 12, 116);
 		label(context, "经验来源 JSON 数组（单行）", left + 12, 176);
-		context.drawTextWithShadow(textRenderer, EditorLanguage.text("表达式可用 level；sources 可配置 type、data、team_sharing，支持其他模组提供的来源。"),
+		UiDraw.text(context, font, EditorLanguage.text("表达式可用 level；sources 可配置 type、data、team_sharing，支持其他模组提供的来源。"),
 				left + 12, 216, 0xffaeb7c2);
 		if (document.hasExchangeConfig()) {
-			context.drawTextWithShadow(textRenderer, EditorLanguage.text("注意：此分类还包含 exchange.json，经验和兑换不能同时启用。"),
+			UiDraw.text(context, font, EditorLanguage.text("注意：此分类还包含 exchange.json，经验和兑换不能同时启用。"),
 					left + 12, 236, 0xffffb0a6);
 		}
 		if (!error.isBlank()) {
-			context.drawTextWithShadow(textRenderer, EditorLanguage.text(error), left + 12, height - 57, 0xffffb0a6);
+			UiDraw.text(context, font, EditorLanguage.text(error), left + 12, height - 57, 0xffffb0a6);
 		}
-		super.render(context, mouseX, mouseY, delta);
+		super.extractRenderState(context, mouseX, mouseY, delta);
 	}
 
-	private void label(DrawContext context, String text, int x, int y) {
-		context.drawTextWithShadow(textRenderer, EditorLanguage.text(text), x, y, 0xffe2e6ea);
+	private void label(GuiGraphicsExtractor context, String text, int x, int y) {
+		UiDraw.text(context, font, EditorLanguage.text(text), x, y, 0xffe2e6ea);
 	}
 
 	private static JsonObject objectAt(JsonObject object, String key) {
@@ -212,10 +215,13 @@ public final class ExperiencePropertiesScreen extends Screen implements EditorHi
 	}
 	private static String yesNo(boolean value) { return value ? "是" : "否"; }
 
-	@Override public boolean shouldPause() { return false; }
-	@Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+	@Override public boolean isPauseScreen() { return false; }
+	@Override public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		int keyCode = event.key();
+		int scanCode = event.scancode();
+		int modifiers = event.modifiers();
 		if (EditorHistoryShortcuts.handleKeyPress(this, keyCode, modifiers)) return true;
 		if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) { returnToParent(); return true; }
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		return super.keyPressed(event);
 	}
 }

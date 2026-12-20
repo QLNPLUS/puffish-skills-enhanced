@@ -2,13 +2,14 @@ package net.puffish.skillsenhanced.client;
 
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.entity.effect.StatusEffect;
-import net.minecraft.item.Item;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -43,13 +44,13 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 	@Override protected String primaryActionLabel() { return "关闭"; }
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
 		var page = getLinkedDocument();
 		var results = page == null ? null : page.getElementById("icon-results");
 		if (results != null) {
 			renderVisibleResults(page, results, false);
 		}
-		super.render(context, mouseX, mouseY, delta);
+		super.extractRenderState(context, mouseX, mouseY, delta);
 	}
 
 	@Override
@@ -88,8 +89,8 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 
 	private static List<IconEntry> buildItemCatalog() {
 		var entries = new ArrayList<IconEntry>();
-		for (var id : Registries.ITEM.getIds()) {
-			var item = Registries.ITEM.get(id);
+		for (var id : BuiltInRegistries.ITEM.keySet()) {
+			var item = BuiltInRegistries.ITEM.getValue(id);
 			entries.add(new IconEntry(id, item, null));
 		}
 		entries.sort(Comparator.comparing(entry -> entry.id().toString()));
@@ -98,8 +99,8 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 
 	private static List<IconEntry> buildEffectCatalog() {
 		var entries = new ArrayList<IconEntry>();
-		for (var id : Registries.STATUS_EFFECT.getIds()) {
-			var effect = Registries.STATUS_EFFECT.get(id);
+		for (var id : BuiltInRegistries.MOB_EFFECT.keySet()) {
+			var effect = BuiltInRegistries.MOB_EFFECT.getValue(id);
 			entries.add(new IconEntry(id, null, effect));
 		}
 		entries.sort(Comparator.comparing(entry -> entry.id().toString()));
@@ -155,7 +156,7 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 		var availableGridWidth = Math.max(0.0, bounds.right - bounds.left - 12.0 - (columns - 1) * 4.0);
 		var cardWidth = availableGridWidth / columns;
 		var idTextWidth = Math.max(1, (int) Math.floor(cardWidth - 30.0));
-		var client = type.equals("effect") ? MinecraftClient.getInstance() : null;
+		var client = type.equals("effect") ? Minecraft.getInstance() : null;
 		var builtEntries = 0;
 		var effectTextureHits = 0;
 		var effectTextureMisses = 0;
@@ -186,7 +187,7 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 					itemPreview.setTextContent(entry.idText);
 					preview.appendChild(itemPreview);
 				} else {
-					var textureId = Identifier.of(entry.id().getNamespace(),
+					var textureId = Identifier.fromNamespaceAndPath(entry.id().getNamespace(),
 							"textures/mob_effect/" + entry.id().getPath() + ".png");
 					if (client.getResourceManager().getResource(textureId).isPresent()) {
 						var effectPreview = page.createElement("texture");
@@ -236,12 +237,12 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 	}
 
 	private String displayId(String id, int maxWidth) {
-		if (textRenderer.getWidth(id) <= maxWidth) {
+		if (font.width(id) <= maxWidth) {
 			return id;
 		}
 		var ellipsis = "…";
-		var prefixWidth = Math.max(0, maxWidth - textRenderer.getWidth(ellipsis));
-		var prefix = textRenderer.trimToWidth(id, prefixWidth);
+		var prefixWidth = Math.max(0, maxWidth - font.width(ellipsis));
+		var prefix = font.plainSubstrByWidth(id, prefixWidth);
 		return prefix.isEmpty() ? ellipsis : prefix + ellipsis;
 	}
 
@@ -288,11 +289,11 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 		private final String idText;
 		private final String normalizedId;
 		private final Item item;
-		private final StatusEffect effect;
+		private final MobEffect effect;
 		private volatile String displayName;
 		private volatile String normalizedName;
 
-		private IconEntry(Identifier id, Item item, StatusEffect effect) {
+		private IconEntry(Identifier id, Item item, MobEffect effect) {
 			this.id = id;
 			this.idText = id.toString();
 			this.normalizedId = idText.toLowerCase(Locale.ROOT);
@@ -302,12 +303,12 @@ final class AuiIconBrowserScreen extends AuiEditorFormScreen {
 
 		private Identifier id() { return id; }
 		private Item item() { return item; }
-		private StatusEffect effect() { return effect; }
+		private MobEffect effect() { return effect; }
 
 		private String name() {
 			var name = displayName;
 			if (name == null) {
-				name = item != null ? item.getName().getString() : effect.getName().getString();
+				name = item != null ? new ItemStack(item).getHoverName().getString() : effect.getDisplayName().getString();
 				displayName = name;
 			}
 			return name;

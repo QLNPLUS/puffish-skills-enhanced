@@ -1,8 +1,8 @@
 package net.puffish.skillsenhanced.client;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
 
 /** Keeps an editor screen alive while a child editor screen is opened over it. */
 public final class EditorOverlayNavigation {
@@ -11,7 +11,7 @@ public final class EditorOverlayNavigation {
 
 	private EditorOverlayNavigation() { }
 
-	public static void open(MinecraftClient client, Screen parent, Screen overlay) {
+	public static void open(Minecraft client, Screen parent, Screen overlay) {
 		var previousParent = openingParent;
 		openingParent = parent;
 		try {
@@ -29,13 +29,13 @@ public final class EditorOverlayNavigation {
 		return parentRenderDepth > 0;
 	}
 
-	public static void renderBehind(Screen parent, DrawContext context, int mouseX, int mouseY, float delta,
+	public static void renderBehind(Screen parent, GuiGraphicsExtractor context, int mouseX, int mouseY, float delta,
 			int width, int height) {
 		var outermost = parentRenderDepth == 0;
 		parentRenderDepth++;
 		try {
 			if (parent != null) {
-				parent.render(context, mouseX, mouseY, delta);
+				parent.extractRenderState(context, mouseX, mouseY, delta);
 			}
 		} finally {
 			parentRenderDepth--;
@@ -43,8 +43,6 @@ public final class EditorOverlayNavigation {
 		if (!outermost) {
 			return;
 		}
-		context.draw();
-		var client = MinecraftClient.getInstance();
-		client.getBufferBuilders().getEntityVertexConsumers().draw();
+		UiDraw.flush(context);
 	}
 }

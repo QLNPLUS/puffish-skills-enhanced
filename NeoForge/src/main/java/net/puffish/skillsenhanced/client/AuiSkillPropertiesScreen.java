@@ -2,7 +2,7 @@ package net.puffish.skillsenhanced.client;
 
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screens.Screen;
 import net.puffish.skillsenhanced.editor.EditorDocument;
 
 /** AUI editor for a placed skill instance and its reusable definition. */

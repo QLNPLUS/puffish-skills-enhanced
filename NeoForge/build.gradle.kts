@@ -1,5 +1,5 @@
 plugins {
-	id("dev.architectury.loom")
+	id("dev.architectury.loom-no-remap")
 }
 
 repositories {
@@ -18,24 +18,17 @@ group = "${project.properties["maven_group"]}"
 evaluationDependsOn(":Common")
 
 java {
-	toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+	toolchain.languageVersion.set(JavaLanguageVersion.of(25))
 }
 
 dependencies {
 	minecraft("com.mojang:minecraft:${project.properties["minecraft_version"]}")
-	mappings(loom.layered {
-		mappings("net.fabricmc:yarn:${project.properties["yarn_mappings"]}:v2")
-		mappings(file("../mappings/neoforge-1.21.1.tiny")) {
-			fallbackNamespaces("official", "named")
-			mergeNamespace("official")
-		}
-	})
 	neoForge("net.neoforged:neoforge:${project.properties["neoforge_version"]}")
-	modCompileOnly("curse.maven:apricityui-1470115:9034838")
-	modRuntimeOnly("curse.maven:apricityui-1470115:9034838")
-	modCompileOnly("curse.maven:puffish-skills-835091:8941352")
-	modRuntimeOnly("curse.maven:puffish-skills-835091:8941352")
-	implementation(project(path = ":Common", configuration = "namedElements"))
+	compileOnly("curse.maven:apricityui-1470115:9824614")
+	runtimeOnly("curse.maven:apricityui-1470115:9824614")
+	compileOnly("curse.maven:puffish-skills-835091:9101394")
+	runtimeOnly("curse.maven:puffish-skills-835091:9101394")
+	implementation(project(":Common"))
 }
 
 tasks.processResources {

@@ -2,11 +2,11 @@ package net.puffish.skillsenhanced.client;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
 import net.puffish.skillsenhanced.editor.EditorDocument;
 import net.puffish.skillsenhanced.editor.RewardDefaults;
 
@@ -25,7 +25,7 @@ public final class SkillRewardsScreen extends Screen implements EditorHistoryCon
 	private final EditorDocument document;
 	private final String skillId;
 	private final Screen parent;
-	private final List<TextFieldWidget> dataFields = new ArrayList<>();
+	private final List<EditBox> dataFields = new ArrayList<>();
 	private final List<String> dataKeys = new ArrayList<>();
 	private final List<String> dataLabels = new ArrayList<>();
 	private int selectedIndex;
@@ -34,7 +34,7 @@ public final class SkillRewardsScreen extends Screen implements EditorHistoryCon
 	private boolean rawMode;
 	private boolean forceRawEditor;
 	private boolean required = true;
-	private TextFieldWidget rawRewardField;
+	private EditBox rawRewardField;
 	private String error = "";
 
 	public SkillRewardsScreen(EditorDocument document, String skillId, Screen parent) {
@@ -52,7 +52,7 @@ public final class SkillRewardsScreen extends Screen implements EditorHistoryCon
 
 	@Override
 	protected void init() {
-		clearChildren();
+		clearWidgets();
 		dataFields.clear();
 		dataKeys.clear();
 		dataLabels.clear();
@@ -67,15 +67,15 @@ public final class SkillRewardsScreen extends Screen implements EditorHistoryCon
 			required = !current.has("required") || getBoolean(current, "required", true);
 		}
 
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("返回"), button -> returnToParent())
-				.dimensions(width - 74, 8, 64, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("返回"), button -> returnToParent())
+				.bounds(width - 74, 8, 64, 20).build());
 		var visibleRows = Math.max(1, Math.min(9, (height - 116) / 23));
 		var end = Math.min(rewards.size(), scrollOffset + visibleRows);
 		for (int index = scrollOffset; index < end; index++) {
 			var rowIndex = index;
 			var rewardType = stringAt(rewards.get(index), "type", "未知奖励");
 			var label = String.format("%02d  %s", index + 1, displayType(rewardType));
-			addDrawableChild(ButtonWidget.builder(EditorLanguage.text(label), button -> {
+			addRenderableWidget(Button.builder(EditorLanguage.text(label), button -> {
 				if (rowIndex == selectedIndex || !saveCurrent()) {
 					return;
 				}
@@ -83,39 +83,39 @@ public final class SkillRewardsScreen extends Screen implements EditorHistoryCon
 				forceRawEditor = false;
 				error = "";
 				init();
-			}).dimensions(12, 48 + (index - scrollOffset) * 23, 146, 20).build());
+			}).bounds(12, 48 + (index - scrollOffset) * 23, 146, 20).build());
 		}
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("添加奖励"), button -> addReward())
-				.dimensions(12, height - 58, 68, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("删除"), button -> removeReward())
-				.dimensions(84, height - 58, 74, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("上移"), button -> moveReward(-1))
-				.dimensions(12, height - 32, 68, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("下移"), button -> moveReward(1))
-				.dimensions(84, height - 32, 74, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("添加奖励"), button -> addReward())
+				.bounds(12, height - 58, 68, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("删除"), button -> removeReward())
+				.bounds(84, height - 58, 74, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("上移"), button -> moveReward(-1))
+				.bounds(12, height - 32, 68, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("下移"), button -> moveReward(1))
+				.bounds(84, height - 32, 74, 20).build());
 
 		if (rewards.isEmpty()) {
 			return;
 		}
 		var current = rewards.get(selectedIndex);
 		var formX = 174;
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(rawMode ? "类型: 自定义 JSON" : "类型: " + displayType(selectedType)), button -> cycleType())
-				.dimensions(formX, 48, 204, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text(rawMode ? "类型: 自定义 JSON" : "类型: " + displayType(selectedType)), button -> cycleType())
+				.bounds(formX, 48, 204, 20).build());
 		if (rawMode) {
-			rawRewardField = addDrawableChild(field(formX, 104, width - formX - 20, current.toString()));
+			rawRewardField = addRenderableWidget(field(formX, 104, width - formX - 20, current.toString()));
 		} else {
-			addDrawableChild(ButtonWidget.builder(EditorLanguage.text(required ? "加载失败: 报错" : "加载失败: 警告"), button -> {
+			addRenderableWidget(Button.builder(EditorLanguage.text(required ? "加载失败: 报错" : "加载失败: 警告"), button -> {
 				required = !required;
 				button.setMessage(EditorLanguage.text(required ? "加载失败: 报错" : "加载失败: 警告"));
-			}).dimensions(formX + 212, 48, 150, 20).build());
+			}).bounds(formX + 212, 48, 150, 20).build());
 			buildDataFields(current, formX);
 		}
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("应用当前奖励"), button -> {
+		addRenderableWidget(Button.builder(EditorLanguage.text("应用当前奖励"), button -> {
 			if (saveCurrent()) {
 				error = "已更新当前奖励";
 				init();
 			}
-		}).dimensions(formX, height - 32, 138, 20).build());
+		}).bounds(formX, height - 32, 138, 20).build());
 	}
 
 	private void buildDataFields(JsonObject reward, int formX) {
@@ -143,14 +143,14 @@ public final class SkillRewardsScreen extends Screen implements EditorHistoryCon
 			var y = 116 + i * 42;
 			dataKeys.add(key);
 			dataLabels.add(labels.get(i));
-			dataFields.add(addDrawableChild(field(inputX, y, inputWidth, stringAt(data, key, ""))));
+			dataFields.add(addRenderableWidget(field(inputX, y, inputWidth, stringAt(data, key, ""))));
 		}
 	}
 
-	private TextFieldWidget field(int x, int y, int width, String value) {
-		var field = new TextFieldWidget(textRenderer, x, y, width, 20, EditorLanguage.text(""));
+	private EditBox field(int x, int y, int width, String value) {
+		var field = new EditBox(font, x, y, width, 20, EditorLanguage.text(""));
 		field.setMaxLength(8192);
-		field.setText(value);
+		field.setValue(value);
 		return field;
 	}
 
@@ -241,7 +241,7 @@ public final class SkillRewardsScreen extends Screen implements EditorHistoryCon
 		var current = rewards.get(selectedIndex);
 		if (rawMode) {
 			try {
-				var parsed = JsonParser.parseString(rawRewardField.getText());
+				var parsed = JsonParser.parseString(rawRewardField.getValue());
 				if (!parsed.isJsonObject()) {
 					throw new IllegalArgumentException("JSON 顶层必须是对象");
 				}
@@ -259,7 +259,7 @@ public final class SkillRewardsScreen extends Screen implements EditorHistoryCon
 		var data = reward.has("data") && reward.get("data").isJsonObject() ? reward.getAsJsonObject("data") : new JsonObject();
 		for (int i = 0; i < dataKeys.size(); i++) {
 			var key = dataKeys.get(i);
-			var value = dataFields.get(i).getText().trim();
+			var value = dataFields.get(i).getValue().trim();
 			if (value.isBlank()) {
 				data.remove(key);
 				continue;
@@ -313,29 +313,29 @@ public final class SkillRewardsScreen extends Screen implements EditorHistoryCon
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
 		EditorOverlayNavigation.renderBehind(parent, context, mouseX, mouseY, delta, width, height);
 		context.fill(8, 34, width - 8, height - 8, 0xff202630);
 		context.fill(166, 42, 167, height - 18, 0xff4b5664);
-		context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text("技能奖励：" + skillId), width / 2, 14, 0xffffffff);
+		UiDraw.centeredText(context, font, EditorLanguage.text("技能奖励：" + skillId), width / 2, 14, 0xffffffff);
 		var rewards = document.getRewardsByDefinitionId(skillId);
 		if (rewards.isEmpty()) {
-			context.drawTextWithShadow(textRenderer, EditorLanguage.text("尚无奖励；添加后可以编辑内置或自定义奖励。"), 180, 64, 0xffe2e6ea);
+			UiDraw.text(context, font, EditorLanguage.text("尚无奖励；添加后可以编辑内置或自定义奖励。"), 180, 64, 0xffe2e6ea);
 		} else if (rawMode) {
-			context.drawTextWithShadow(textRenderer, EditorLanguage.text("编辑完整奖励 JSON（required 也在 JSON 内）"), 174, 88, 0xffe2e6ea);
+			UiDraw.text(context, font, EditorLanguage.text("编辑完整奖励 JSON（required 也在 JSON 内）"), 174, 88, 0xffe2e6ea);
 		} else {
 			for (int i = 0; i < dataLabels.size(); i++) {
-				context.drawTextWithShadow(textRenderer, EditorLanguage.text(dataLabels.get(i)), 174, 116 + i * 42 - 12, 0xffe2e6ea);
+				UiDraw.text(context, font, EditorLanguage.text(dataLabels.get(i)), 174, 116 + i * 42 - 12, 0xffe2e6ea);
 			}
 			if (selectedType.equals("puffish_skills:attribute")) {
-				context.drawTextWithShadow(textRenderer, EditorLanguage.text("操作: addition / multiply_base / multiply_total"), 174, 250, 0xffaeb7c2);
+				UiDraw.text(context, font, EditorLanguage.text("操作: addition / multiply_base / multiply_total"), 174, 250, 0xffaeb7c2);
 			} else if (selectedType.equals("puffish_skills:command")) {
-				context.drawTextWithShadow(textRenderer, EditorLanguage.text("给予物品示例：命令设置为 give @s minecraft:diamond。"), 174, 250, 0xffaeb7c2);
+				UiDraw.text(context, font, EditorLanguage.text("给予物品示例：命令设置为 give @s minecraft:diamond。"), 174, 250, 0xffaeb7c2);
 			}
 		}
-		context.drawTextWithShadow(textRenderer, EditorLanguage.text(error), 174, height - 54,
+		UiDraw.text(context, font, EditorLanguage.text(error), 174, height - 54,
 				error.startsWith("已") || error.isBlank() ? 0xffaeb7c2 : 0xffffb0a6);
-		super.render(context, mouseX, mouseY, delta);
+		super.extractRenderState(context, mouseX, mouseY, delta);
 	}
 
 	@Override
@@ -361,8 +361,8 @@ public final class SkillRewardsScreen extends Screen implements EditorHistoryCon
 			if (!saveCurrent()) {
 				return;
 			}
-			if (client != null) {
-				client.setScreen(parent);
+			if (minecraft != null) {
+				minecraft.setScreen(parent);
 			}
 		} finally {
 			document.endUndoableEdit();
@@ -397,7 +397,7 @@ public final class SkillRewardsScreen extends Screen implements EditorHistoryCon
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 
@@ -414,22 +414,28 @@ public final class SkillRewardsScreen extends Screen implements EditorHistoryCon
 	}
 
 	@Override
-	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+	public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
+		double mouseX = event.x();
+		double mouseY = event.y();
+		int button = event.button();
 		document.beginUndoableEdit();
 		try {
-			return super.mouseClicked(mouseX, mouseY, button);
+			return super.mouseClicked(event, doubled);
 		} finally {
 			document.endUndoableEdit();
 		}
 	}
 
 	@Override
-	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		int keyCode = event.key();
+		int scanCode = event.scancode();
+		int modifiers = event.modifiers();
 		if (EditorHistoryShortcuts.handleKeyPress(this, keyCode, modifiers)) return true;
 		if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
 			returnToParent();
 			return true;
 		}
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		return super.keyPressed(event);
 	}
 }

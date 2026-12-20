@@ -6,10 +6,10 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.registry.Registries;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.puffish.skillsenhanced.editor.EditorDocument;
 import net.puffish.skillsenhanced.editor.RewardDefaults;
 
@@ -94,12 +94,12 @@ final class AuiSkillRewardsScreen extends AuiEditorFormScreen {
 	}
 
 	private String attributeOptions() {
-		var ids = new ArrayList<Identifier>(Registries.ATTRIBUTE.getIds());
+		var ids = new ArrayList<Identifier>(BuiltInRegistries.ATTRIBUTE.keySet());
 		ids.sort(Comparator.comparing(Identifier::toString));
 		var markup = new StringBuilder();
 		for (var id : ids) {
-			var attribute = Registries.ATTRIBUTE.get(id);
-			var name = attribute == null ? id.toString() : Text.translatable(attribute.getTranslationKey()).getString();
+			var attribute = BuiltInRegistries.ATTRIBUTE.getOptional(id).orElse(null);
+			var name = attribute == null ? id.toString() : Component.translatable(attribute.getDescriptionId()).getString();
 			markup.append("<button type=\"button\" class=\"attribute-option\" data-action=\"insert-attribute\" data-attribute=\"")
 					.append(escapeHtml(id.toString())).append("\" title=\"").append(escapeHtml(id.toString()))
 					.append("\"><span class=\"attribute-name\">").append(escapeHtml(name))

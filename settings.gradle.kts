@@ -9,7 +9,7 @@ pluginManagement {
 }
 
 plugins {
-	id("dev.architectury.loom") version "1.17.493" apply false
+	id("dev.architectury.loom-no-remap") version "1.17.495" apply false
 }
 
 rootProject.name = "可视化技能树编辑器"

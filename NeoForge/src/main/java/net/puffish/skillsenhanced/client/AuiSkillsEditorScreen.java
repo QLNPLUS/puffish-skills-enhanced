@@ -5,9 +5,9 @@ import com.sighs.apricityui.event.MouseEvent;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
 import com.sighs.apricityui.screen.ApricityScreen;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
 import net.puffish.skillsenhanced.editor.EditorDocument;
 import net.puffish.skillsenhanced.network.SkillsEditorNetwork;
 import org.lwjgl.glfw.GLFW;
@@ -90,12 +90,12 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 	protected void init() {
 		super.init();
 		graphInputCaptured = false;
-		var client = MinecraftClient.getInstance();
-		EditorTheme.loadIfNeeded(client.runDirectory.toPath());
+		var client = Minecraft.getInstance();
+		EditorTheme.loadIfNeeded(client.gameDirectory.toPath());
 		var page = getLinkedDocument();
 		if (page == null) {
 			canvas.prepareExternalScreen(client, width, height, this);
-			MinecraftClient.getInstance().setScreen(new SkillsEditorScreen(document, saveHandler,
+			Minecraft.getInstance().setScreen(new SkillsEditorScreen(document, saveHandler,
 					SkillsEditorNetwork::saveWithoutReload, SkillsEditorNetwork::reloadResources, false, categoryActions,
 					confirmInstanceDeletion));
 			return;
@@ -106,8 +106,9 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 	}
 
 	@Override
-	public void resize(MinecraftClient client, int width, int height) {
-		super.resize(client, width, height);
+	public void resize(int width, int height) {
+		var client = Minecraft.getInstance();
+		super.resize(width, height);
 		var page = getLinkedDocument();
 		if (page != null) {
 			prepareCanvasViewport(page, client);
@@ -118,7 +119,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		}
 	}
 
-	private void prepareCanvasViewport(Document page, MinecraftClient client) {
+	private void prepareCanvasViewport(Document page, Minecraft client) {
 		page.setViewportZoom(EditorTheme.uiScale());
 		var scaleX = Math.max(0.0001, page.getViewportScaleX());
 		var scaleY = Math.max(0.0001, page.getViewportScaleY());
@@ -150,23 +151,23 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
 		var frameStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.FRAME);
 		context.fill(0, 0, width, height, 0xff202428);
-		context.draw();
+		UiDraw.flush(context);
 		var page = getLinkedDocument();
 		var viewportScaleX = page == null ? 1.0 : Math.max(0.0001, page.getViewportScaleX());
 		var viewportScaleY = page == null ? 1.0 : Math.max(0.0001, page.getViewportScaleY());
-		var matrices = context.getMatrices();
-		matrices.push();
-		matrices.scale((float) viewportScaleX, (float) viewportScaleY, 1.0f);
+		var matrices = context.pose();
+		matrices.pushMatrix();
+		matrices.scale((float) viewportScaleX, (float) viewportScaleY);
 		try {
 			canvas.renderCanvas(context, (int) Math.round(mouseX / viewportScaleX), (int) Math.round(mouseY / viewportScaleY));
 			canvas.flushRenderBuffers(context);
 			canvas.renderExternalPaletteIcons(context,
 					(int) Math.round(mouseX / viewportScaleX), (int) Math.round(mouseY / viewportScaleY));
 		} finally {
-			matrices.pop();
+			matrices.popMatrix();
 		}
 		if (page != null) {
 			var syncStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.AUI_SYNC);
@@ -174,25 +175,25 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 			refreshLabels(page);
 			EditorRenderDiagnostics.record(EditorRenderDiagnostics.AUI_SYNC, syncStarted);
 		}
-		matrices.push();
-		matrices.translate(0.0, 0.0, AUI_DOCUMENT_Z);
+		matrices.pushMatrix();
+		matrices.translate(0.0f, 0.0f);
 		var documentStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.AUI_DOCUMENT);
 		try {
-			super.render(context, mouseX, mouseY, delta);
-			context.draw();
+			super.extractRenderState(context, mouseX, mouseY, delta);
+			UiDraw.flush(context);
 		} finally {
-			matrices.pop();
+			matrices.popMatrix();
 			EditorRenderDiagnostics.record(EditorRenderDiagnostics.AUI_DOCUMENT, documentStarted);
 		}
 		AuiRuntimeDiagnostics.capture(this, page, null, false, AUI_DOCUMENT_Z);
 		if (!EditorOverlayNavigation.isRenderingBehind() && !categoryMenuOpen) {
-			matrices.push();
-			matrices.scale((float) viewportScaleX, (float) viewportScaleY, 1.0f);
+			matrices.pushMatrix();
+			matrices.scale((float) viewportScaleX, (float) viewportScaleY);
 			try {
 				canvas.renderExternalOverlays(context,
 						(int) Math.round(mouseX / viewportScaleX), (int) Math.round(mouseY / viewportScaleY));
 			} finally {
-				matrices.pop();
+				matrices.popMatrix();
 			}
 		}
 		if (!EditorOverlayNavigation.isRenderingBehind()) {
@@ -200,12 +201,15 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		}
 		EditorRenderDiagnostics.record(EditorRenderDiagnostics.FRAME, frameStarted);
 		if (!EditorOverlayNavigation.isRenderingBehind()) {
-			EditorRenderDiagnostics.renderOverlay(context, textRenderer, 8, 40, width);
+			EditorRenderDiagnostics.renderOverlay(context, font, 8, 40, width);
 		}
 	}
 
 	@Override
-	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		int keyCode = event.key();
+		int scanCode = event.scancode();
+		int modifiers = event.modifiers();
 		if (keyCode == GLFW.GLFW_KEY_F8) {
 			EditorRenderDiagnostics.toggle();
 			return true;
@@ -216,7 +220,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		}
 		if (EditorHistoryShortcuts.hasControlModifier(modifiers)
 				&& (keyCode == GLFW.GLFW_KEY_C || keyCode == GLFW.GLFW_KEY_V)) {
-			canvas.keyPressed(keyCode, scanCode, modifiers);
+			canvas.keyPressed(new net.minecraft.client.input.KeyEvent(keyCode, scanCode, modifiers));
 			var page = getLinkedDocument();
 			if (page != null) {
 				populateDefinitionRows(page);
@@ -239,17 +243,17 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 			return true;
 		}
 		if (keyCode == GLFW.GLFW_KEY_DELETE || keyCode == GLFW.GLFW_KEY_BACKSPACE) {
-			canvas.keyPressed(keyCode, scanCode, modifiers);
+			canvas.keyPressed(new net.minecraft.client.input.KeyEvent(keyCode, scanCode, modifiers));
 			return true;
 		}
 		if (!categoryMenuOpen && !EditorHistoryShortcuts.hasControlModifier(modifiers)
 				&& (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_RIGHT
 						|| keyCode == GLFW.GLFW_KEY_UP || keyCode == GLFW.GLFW_KEY_DOWN)
-				&& canvas.keyPressed(keyCode, scanCode, modifiers)) {
+				&& canvas.keyPressed(new net.minecraft.client.input.KeyEvent(keyCode, scanCode, modifiers))) {
 			refreshLabels(getLinkedDocument());
 			return true;
 		}
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		return super.keyPressed(event);
 	}
 
 	@Override public EditorDocument historyDocument() { return document; }
@@ -341,8 +345,8 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 	}
 
 	private void adjustEditorUiScale(int direction) {
-		var client = MinecraftClient.getInstance();
-		var scale = EditorTheme.adjustUiScale(direction, client.runDirectory.toPath());
+		var client = Minecraft.getInstance();
+		var scale = EditorTheme.adjustUiScale(direction, client.gameDirectory.toPath());
 		var page = getLinkedDocument();
 		if (page != null) {
 			page.setViewportZoom(scale);
@@ -359,7 +363,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 			return;
 		}
 		var dialog = new AuiUnsavedChangesScreen(this, canvas, continueAction);
-		EditorOverlayNavigation.open(MinecraftClient.getInstance(), this, dialog);
+		EditorOverlayNavigation.open(Minecraft.getInstance(), this, dialog);
 	}
 
 	void deleteCurrentCategoryWithPrompt() {
@@ -367,12 +371,12 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 	}
 
 	@Override
-	public void close() {
+	public void onClose() {
 		requestBeforeLeaving(this::closeImmediately);
 	}
 
 	private void closeImmediately() {
-		MinecraftClient.getInstance().setScreen(null);
+		Minecraft.getInstance().setScreen(null);
 	}
 
 	private void beginThemeRefresh(String themeId) {
@@ -387,7 +391,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		themeTransitionStartedAt = System.currentTimeMillis();
 	}
 
-	private void renderThemeTransition(DrawContext context) {
+	private void renderThemeTransition(GuiGraphicsExtractor context) {
 		if (themeTransitionPhase == 0) {
 			return;
 		}
@@ -395,18 +399,18 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		var progress = Math.min(1.0, (double) (now - themeTransitionStartedAt) / THEME_FADE_DURATION_MS);
 		var eased = progress * progress * (3.0 - 2.0 * progress);
 		var alpha = (int) Math.round(255.0 * (themeTransitionPhase == 1 ? eased : 1.0 - eased));
-		var matrices = context.getMatrices();
-		matrices.push();
-		matrices.translate(0.0, 0.0, THEME_FADE_Z);
+		var matrices = context.pose();
+		matrices.pushMatrix();
+		matrices.translate(0.0f, 0.0f);
 		context.fill(0, 0, width, height, (alpha << 24));
-		context.draw();
-		matrices.pop();
+		UiDraw.flush(context);
+		matrices.popMatrix();
 		if (progress < 1.0) {
 			return;
 		}
 		if (themeTransitionPhase == 1) {
 			canvas.selectTheme(pendingThemeId);
-			MinecraftClient.getInstance().setScreen(
+			Minecraft.getInstance().setScreen(
 					new AuiSkillsEditorScreen(document, saveHandler, categoryActions, canvas, true, confirmInstanceDeletion));
 		} else {
 			themeTransitionPhase = 0;
@@ -436,7 +440,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		}
 		if (canvas.isContextMenuOpen()) {
 			event.preventDefault();
-			canvas.mouseClicked(x, y, mouse.button);
+			canvas.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(mouse.button, 0)), false);
 			graphInputCaptured = false;
 			var page = getLinkedDocument();
 			if (page != null) {
@@ -447,7 +451,7 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		}
 		if (mouse.button == GLFW.GLFW_MOUSE_BUTTON_2 && !overCategoryMenu && insideEditorInput(x, y)) {
 			event.preventDefault();
-			canvas.mouseClicked(x, y, mouse.button);
+			canvas.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(mouse.button, 0)), false);
 			graphInputCaptured = false;
 			return;
 		}
@@ -469,21 +473,21 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		if (!insideEditorInput(x, y)) {
 			return;
 		}
-		graphInputCaptured = canvas.mouseClicked(x, y, mouse.button);
+		graphInputCaptured = canvas.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(mouse.button, 0)), false);
 	}
 
 	private void onMouseMove(Event event) {
 		if (themeTransitionPhase != 0 || !(event instanceof MouseEvent mouse) || !graphInputCaptured) {
 			return;
 		}
-		canvas.mouseDragged(mouse.clientX, mouse.clientY, 0, mouse.movementX, mouse.movementY);
+		canvas.mouseDragged(new net.minecraft.client.input.MouseButtonEvent(mouse.clientX, mouse.clientY, new net.minecraft.client.input.MouseButtonInfo(0, 0)), mouse.movementX, mouse.movementY);
 	}
 
 	private void onMouseUp(Event event) {
 		if (themeTransitionPhase != 0 || !(event instanceof MouseEvent mouse) || !graphInputCaptured) {
 			return;
 		}
-		canvas.mouseReleased(mouse.clientX, mouse.clientY, mouse.button);
+		canvas.mouseReleased(new net.minecraft.client.input.MouseButtonEvent(mouse.clientX, mouse.clientY, new net.minecraft.client.input.MouseButtonInfo(mouse.button, 0)));
 		graphInputCaptured = false;
 		populatePage(getLinkedDocument());
 	}

@@ -1,9 +1,9 @@
 package net.puffish.skillsenhanced.client;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,7 +38,7 @@ public final class EditorRenderDiagnostics {
 	private static long sessionStartedNanos;
 	private static String sessionStartedAt = "";
 	private static long lastHudRefreshNanos;
-	private static Text[] hudLines = new Text[0];
+	private static Component[] hudLines = new Component[0];
 	private static int hudWidth;
 
 	static {
@@ -93,7 +93,7 @@ public final class EditorRenderDiagnostics {
 	}
 
 	public static void toggle() {
-		var client = MinecraftClient.getInstance();
+		var client = Minecraft.getInstance();
 		if (!enabled) {
 			resetSession();
 			sessionStartedNanos = System.nanoTime();
@@ -107,7 +107,7 @@ public final class EditorRenderDiagnostics {
 
 		enabled = false;
 		var report = buildReport();
-		var reportPath = client.runDirectory.toPath().resolve("logs/puffish-skills-enhanced-render-debug.log");
+		var reportPath = client.gameDirectory.toPath().resolve("logs/puffish-skills-enhanced-render-debug.log");
 		try {
 			Files.createDirectories(reportPath.getParent());
 			Files.writeString(reportPath, report, StandardCharsets.UTF_8,
@@ -118,10 +118,10 @@ public final class EditorRenderDiagnostics {
 			LOGGER.error("Could not save editor render diagnostics to {}", reportPath, exception);
 			notifyPlayer(client, "渲染诊断保存失败，请查看 latest.log");
 		}
-		hudLines = new Text[0];
+		hudLines = new Component[0];
 	}
 
-	public static void renderOverlay(DrawContext context, TextRenderer textRenderer, int x, int y, int screenWidth) {
+	public static void renderOverlay(GuiGraphicsExtractor context, Font font, int x, int y, int screenWidth) {
 		if (!enabled) return;
 		var now = System.nanoTime();
 		if (hudLines.length == 0 || now - lastHudRefreshNanos >= 250_000_000L) {
@@ -133,7 +133,7 @@ public final class EditorRenderDiagnostics {
 		var height = hudLines.length * 10 + 8;
 		context.fill(left, top, left + width, top + height, 0xc8101418);
 		for (int index = 0; index < hudLines.length; index++) {
-			context.drawTextWithShadow(textRenderer, hudLines[index], left + 5, top + 4 + index * 10, 0xffe8eef0);
+			UiDraw.text(context, font, hudLines[index], left + 5, top + 4 + index * 10, 0xffe8eef0);
 		}
 	}
 
@@ -148,11 +148,11 @@ public final class EditorRenderDiagnostics {
 				"图标过滤/构建 " + formatStage(ICON_FILTER) + " / " + formatStage(ICON_ROWS)
 						+ " ms · 效果贴图/回退 " + counter("effects_textures") + "/" + counter("effects_fallbacks")
 		};
-		hudLines = new Text[lines.length];
+		hudLines = new Component[lines.length];
 		hudWidth = 0;
 		for (int index = 0; index < lines.length; index++) {
-			hudLines[index] = Text.literal(lines[index]);
-			hudWidth = Math.max(hudWidth, MinecraftClient.getInstance().textRenderer.getWidth(lines[index]));
+			hudLines[index] = Component.literal(lines[index]);
+			hudWidth = Math.max(hudWidth, Minecraft.getInstance().font.width(lines[index]));
 		}
 		lastHudRefreshNanos = System.nanoTime();
 	}
@@ -195,7 +195,7 @@ public final class EditorRenderDiagnostics {
 		for (var stats : STAGES.values()) stats.reset();
 		for (var counter : COUNTERS.keySet()) COUNTERS.put(counter, 0L);
 		MISSING_EFFECT_TEXTURES.clear();
-		hudLines = new Text[0];
+		hudLines = new Component[0];
 		lastHudRefreshNanos = 0L;
 	}
 
@@ -203,9 +203,9 @@ public final class EditorRenderDiagnostics {
 		STAGES.put(stage, new StageStats());
 	}
 
-	private static void notifyPlayer(MinecraftClient client, String message) {
+	private static void notifyPlayer(Minecraft client, String message) {
 		if (client.player != null) {
-			client.player.sendMessage(Text.literal(message), false);
+			client.player.sendSystemMessage(Component.literal(message));
 		}
 	}
 

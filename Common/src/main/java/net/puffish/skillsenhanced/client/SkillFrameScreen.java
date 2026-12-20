@@ -1,11 +1,11 @@
 package net.puffish.skillsenhanced.client;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
 import net.puffish.skillsenhanced.editor.EditorDocument;
 
 /** Editor for the native advancement/custom texture frame schema. */
@@ -16,11 +16,11 @@ public final class SkillFrameScreen extends Screen implements EditorHistoryConte
 	private final Screen parent;
 	private boolean customFrame;
 	private int advancementFrameIndex;
-	private TextFieldWidget availableField;
-	private TextFieldWidget affordableField;
-	private TextFieldWidget unlockedField;
-	private TextFieldWidget lockedField;
-	private TextFieldWidget excludedField;
+	private EditBox availableField;
+	private EditBox affordableField;
+	private EditBox unlockedField;
+	private EditBox lockedField;
+	private EditBox excludedField;
 	private String error = "";
 
 	public SkillFrameScreen(EditorDocument document, String skillId, Screen parent) {
@@ -45,30 +45,30 @@ public final class SkillFrameScreen extends Screen implements EditorHistoryConte
 		var x = left + 110;
 		var oldData = document.getFrameByDefinitionId(skillId).has("data") && document.getFrameByDefinitionId(skillId).get("data").isJsonObject()
 				? document.getFrameByDefinitionId(skillId).getAsJsonObject("data") : new JsonObject();
-		availableField = addDrawableChild(field(x, 130, 154, stringAt(oldData, "available", "")));
-		affordableField = addDrawableChild(field(x, 156, 154, stringAt(oldData, "affordable", "")));
-		unlockedField = addDrawableChild(field(x, 182, 154, stringAt(oldData, "unlocked", "")));
-		lockedField = addDrawableChild(field(x, 208, 154, stringAt(oldData, "locked", "")));
-		excludedField = addDrawableChild(field(x, 234, 154, stringAt(oldData, "excluded", "")));
+		availableField = addRenderableWidget(field(x, 130, 154, stringAt(oldData, "available", "")));
+		affordableField = addRenderableWidget(field(x, 156, 154, stringAt(oldData, "affordable", "")));
+		unlockedField = addRenderableWidget(field(x, 182, 154, stringAt(oldData, "unlocked", "")));
+		lockedField = addRenderableWidget(field(x, 208, 154, stringAt(oldData, "locked", "")));
+		excludedField = addRenderableWidget(field(x, 234, 154, stringAt(oldData, "excluded", "")));
 		availableField.setSuggestion("namespace:textures/gui/skill_available.png");
 		affordableField.setSuggestion("namespace:textures/gui/skill_affordable.png");
 		unlockedField.setSuggestion("namespace:textures/gui/skill_unlocked.png");
 		lockedField.setSuggestion("namespace:textures/gui/skill_locked.png");
 		excludedField.setSuggestion("namespace:textures/gui/skill_excluded.png");
 		setCustomFieldsActive();
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(customFrame ? "类型: 自定义纹理" : "类型: 原版 advancement"), button -> {
+		addRenderableWidget(Button.builder(EditorLanguage.text(customFrame ? "类型: 自定义纹理" : "类型: 原版 advancement"), button -> {
 			customFrame = !customFrame;
 			setCustomFieldsActive();
 			button.setMessage(EditorLanguage.text(customFrame ? "类型: 自定义纹理" : "类型: 原版 advancement"));
-		}).dimensions(left, 66, 224, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("原版边框: " + FRAME_NAMES[advancementFrameIndex]), button -> {
+		}).bounds(left, 66, 224, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("原版边框: " + FRAME_NAMES[advancementFrameIndex]), button -> {
 			advancementFrameIndex = (advancementFrameIndex + 1) % FRAME_NAMES.length;
 			button.setMessage(EditorLanguage.text("原版边框: " + FRAME_NAMES[advancementFrameIndex]));
-		}).dimensions(left, 92, 224, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存边框"), button -> save())
-				.dimensions(left, 282, 106, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("返回"), button -> returnToParent())
-				.dimensions(left + 118, 282, 106, 20).build());
+		}).bounds(left, 92, 224, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("保存边框"), button -> save())
+				.bounds(left, 282, 106, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("返回"), button -> returnToParent())
+				.bounds(left + 118, 282, 106, 20).build());
 	}
 
 	private void setCustomFieldsActive() {
@@ -79,10 +79,10 @@ public final class SkillFrameScreen extends Screen implements EditorHistoryConte
 		excludedField.setEditable(customFrame);
 	}
 
-	private TextFieldWidget field(int x, int y, int width, String value) {
-		var field = new TextFieldWidget(textRenderer, x, y, width, 20, EditorLanguage.text(""));
+	private EditBox field(int x, int y, int width, String value) {
+		var field = new EditBox(font, x, y, width, 20, EditorLanguage.text(""));
 		field.setMaxLength(2048);
-		field.setText(value);
+		field.setValue(value);
 		return field;
 	}
 
@@ -101,7 +101,7 @@ public final class SkillFrameScreen extends Screen implements EditorHistoryConte
 			returnToParent();
 			return;
 		}
-		if (availableField.getText().isBlank() || unlockedField.getText().isBlank()) {
+		if (availableField.getValue().isBlank() || unlockedField.getValue().isBlank()) {
 			error = "自定义边框必须提供可用和已解锁状态纹理";
 			return;
 		}
@@ -109,11 +109,11 @@ public final class SkillFrameScreen extends Screen implements EditorHistoryConte
 		frame.addProperty("type", "texture");
 		var data = frame.has("data") && frame.get("data").isJsonObject() ? frame.getAsJsonObject("data") : new JsonObject();
 		data.remove("frame");
-		setTexture(data, "available", availableField.getText());
-		setTexture(data, "affordable", affordableField.getText());
-		setTexture(data, "unlocked", unlockedField.getText());
-		setTexture(data, "locked", lockedField.getText());
-		setTexture(data, "excluded", excludedField.getText());
+		setTexture(data, "available", availableField.getValue());
+		setTexture(data, "affordable", affordableField.getValue());
+		setTexture(data, "unlocked", unlockedField.getValue());
+		setTexture(data, "locked", lockedField.getValue());
+		setTexture(data, "excluded", excludedField.getValue());
 		frame.add("data", data);
 		document.setFrameByDefinitionId(skillId, frame);
 		returnToParent();
@@ -128,30 +128,30 @@ public final class SkillFrameScreen extends Screen implements EditorHistoryConte
 	}
 
 	private void returnToParent() {
-		if (client != null) {
-			client.setScreen(parent);
+		if (minecraft != null) {
+			minecraft.setScreen(parent);
 		}
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
 		EditorOverlayNavigation.renderBehind(parent, context, mouseX, mouseY, delta, width, height);
 		context.fill(width / 2 - 148, 30, width / 2 + 148, 324, 0xff202630);
-		context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text("边框与状态纹理：" + skillId), width / 2, 38, 0xffffffff);
+		UiDraw.centeredText(context, font, EditorLanguage.text("边框与状态纹理：" + skillId), width / 2, 38, 0xffffffff);
 		label(context, "可用状态纹理", 135);
 		label(context, "可购买纹理", 161);
 		label(context, "已解锁纹理", 187);
 		label(context, "锁定状态纹理", 213);
 		label(context, "排斥状态纹理", 239);
-		context.drawTextWithShadow(textRenderer, EditorLanguage.text("留空状态会沿用 Pufferfish 的回退规则"), width / 2 - 136, 260, 0xffaeb7c2);
+		UiDraw.text(context, font, EditorLanguage.text("留空状态会沿用 Pufferfish 的回退规则"), width / 2 - 136, 260, 0xffaeb7c2);
 		if (!error.isBlank()) {
-			context.drawTextWithShadow(textRenderer, EditorLanguage.text(error), width / 2 - 136, 308, 0xffffb0a6);
+			UiDraw.text(context, font, EditorLanguage.text(error), width / 2 - 136, 308, 0xffffb0a6);
 		}
-		super.render(context, mouseX, mouseY, delta);
+		super.extractRenderState(context, mouseX, mouseY, delta);
 	}
 
-	private void label(DrawContext context, String text, int y) {
-		context.drawTextWithShadow(textRenderer, EditorLanguage.text(text), width / 2 - 136, y, 0xffe2e6ea);
+	private void label(GuiGraphicsExtractor context, String text, int y) {
+		UiDraw.text(context, font, EditorLanguage.text(text), width / 2 - 136, y, 0xffe2e6ea);
 	}
 
 	private static String stringAt(JsonObject object, String key, String fallback) {
@@ -159,7 +159,7 @@ public final class SkillFrameScreen extends Screen implements EditorHistoryConte
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 
@@ -176,22 +176,28 @@ public final class SkillFrameScreen extends Screen implements EditorHistoryConte
 	}
 
 	@Override
-	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+	public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
+		double mouseX = event.x();
+		double mouseY = event.y();
+		int button = event.button();
 		document.beginUndoableEdit();
 		try {
-			return super.mouseClicked(mouseX, mouseY, button);
+			return super.mouseClicked(event, doubled);
 		} finally {
 			document.endUndoableEdit();
 		}
 	}
 
 	@Override
-	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		int keyCode = event.key();
+		int scanCode = event.scancode();
+		int modifiers = event.modifiers();
 		if (EditorHistoryShortcuts.handleKeyPress(this, keyCode, modifiers)) return true;
 		if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
 			returnToParent();
 			return true;
 		}
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		return super.keyPressed(event);
 	}
 }

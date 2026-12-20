@@ -1,6 +1,6 @@
 package net.puffish.skillsenhanced.client;
 
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.List;
 
@@ -16,14 +16,14 @@ final class SkillConnectionRenderer {
 		connections.clear();
 	}
 
-	void emitConnection(DrawContext context, float startX, float startY, float endX, float endY,
+	void emitConnection(GuiGraphicsExtractor context, float startX, float startY, float endX, float endY,
 			float arrowStartX, float arrowStartY, float arrowEndX, float arrowEndY, boolean arrowVisible,
 			boolean bidirectional, int fillColor, int strokeColor) {
 		connections.add(new Connection(startX, startY, endX, endY, arrowStartX, arrowStartY, arrowEndX, arrowEndY,
 				arrowVisible, bidirectional, fillColor, strokeColor));
 	}
 
-	void draw(DrawContext context, float renderScale) {
+	void draw(GuiGraphicsExtractor context, float renderScale) {
 		try {
 			// Draw all outlines first, then their fills, so overlapping connectors keep
 			// the same crisp outline as the native skills screen.
@@ -48,7 +48,7 @@ final class SkillConnectionRenderer {
 		}
 	}
 
-	private void drawLine(DrawContext context, float startX, float startY, float endX, float endY,
+	private void drawLine(GuiGraphicsExtractor context, float startX, float startY, float endX, float endY,
 			int thickness, int color, float renderScale) {
 		var dx = endX - startX;
 		var dy = endY - startY;
@@ -66,7 +66,7 @@ final class SkillConnectionRenderer {
 		}
 	}
 
-	private void drawArrow(DrawContext context, float startX, float startY, float endX, float endY,
+	private void drawArrow(GuiGraphicsExtractor context, float startX, float startY, float endX, float endY,
 			float length, int color) {
 		var dx = endX - startX;
 		var dy = endY - startY;
@@ -92,7 +92,7 @@ final class SkillConnectionRenderer {
 				backX + sideX, backY + sideY, color);
 	}
 
-	private void drawTriangle(DrawContext context, float x1, float y1, float x2, float y2,
+	private void drawTriangle(GuiGraphicsExtractor context, float x1, float y1, float x2, float y2,
 			float x3, float y3, int color) {
 		var minX = (int) Math.floor(Math.min(x1, Math.min(x2, x3)));
 		var maxX = (int) Math.ceil(Math.max(x1, Math.max(x2, x3)));

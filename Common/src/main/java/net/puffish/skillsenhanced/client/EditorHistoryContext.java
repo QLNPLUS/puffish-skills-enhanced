@@ -1,7 +1,7 @@
 package net.puffish.skillsenhanced.client;
 
 import net.puffish.skillsenhanced.editor.EditorDocument;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screens.Screen;
 
 /** Connects an editor popup back to the canvas and top-level editor screen. */
 interface EditorHistoryContext {

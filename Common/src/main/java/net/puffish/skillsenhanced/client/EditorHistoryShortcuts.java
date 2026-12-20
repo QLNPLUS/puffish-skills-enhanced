@@ -1,6 +1,6 @@
 package net.puffish.skillsenhanced.client;
 
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import org.lwjgl.glfw.GLFW;
 
 /** Shared keyboard shortcut decoding for document history. */
@@ -37,7 +37,7 @@ public final class EditorHistoryShortcuts {
 			return false;
 		}
 		if (context.applyHistoryCommand(command)) {
-			MinecraftClient.getInstance().setScreen(context.historyRootScreen());
+			Minecraft.getInstance().setScreen(context.historyRootScreen());
 		}
 		return true;
 	}

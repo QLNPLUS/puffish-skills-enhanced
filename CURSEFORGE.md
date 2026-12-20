@@ -16,10 +16,10 @@ An in-game visual skill tree editor add-on for Pufferfish's Skills. Create and e
 
 ## Requirements
 
-- Minecraft 1.21.1
-- NeoForge 21.1.x for Minecraft 1.21.1
-- Pufferfish's Skills 0.19.1 or newer
-- ApricityUI 1.2.0 or newer is required on clients
+- Minecraft 26.1.2
+- NeoForge 26.1.2.x for Minecraft 26.1.2
+- Pufferfish's Skills 0.19.2 or newer
+- ApricityUI 1.3.2 or newer is required on clients
 
 ## Opening the editor
 

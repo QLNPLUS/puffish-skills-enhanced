@@ -1,9 +1,9 @@
 package net.puffish.skillsenhanced.client;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.resources.Identifier;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,7 +21,7 @@ public final class NodeHitMaskCache {
 	private final Set<Identifier> unreadable = new HashSet<>();
 	private ResourceManager owner;
 
-	public Result contains(MinecraftClient client, TextureLayer layer, int centerX, int centerY, int half,
+	public Result contains(Minecraft client, TextureLayer layer, int centerX, int centerY, int half,
 			int pointX, int pointY) {
 		if (half <= 0) {
 			return Result.MISS;
@@ -46,7 +46,7 @@ public final class NodeHitMaskCache {
 		return grid.opaqueAt(textureX / grid.step(), textureY / grid.step()) ? Result.HIT : Result.MISS;
 	}
 
-	public MaskGrid grid(MinecraftClient client, Identifier texture) {
+	public MaskGrid grid(Minecraft client, Identifier texture) {
 		if (client == null || texture == null) {
 			return null;
 		}
@@ -93,7 +93,7 @@ public final class NodeHitMaskCache {
 		if (resource.isEmpty()) {
 			return null;
 		}
-		try (InputStream stream = resource.get().getInputStream()) {
+		try (InputStream stream = resource.get().open()) {
 			var image = NativeImage.read(stream);
 			try {
 				var sourceWidth = image.getWidth();
@@ -115,7 +115,7 @@ public final class NodeHitMaskCache {
 						var endX = Math.min(sourceWidth, (x + 1) * step);
 						for (var sy = startY; sy < endY && !filled; sy++) {
 							for (var sx = startX; sx < endX; sx++) {
-								if (((image.getColor(sx, sy) >>> 24) & 0xFF) >= ALPHA_THRESHOLD) {
+								if (((image.getPixel(sx, sy) >>> 24) & 0xFF) >= ALPHA_THRESHOLD) {
 									filled = true;
 									break;
 								}

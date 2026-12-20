@@ -5,7 +5,7 @@ import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 
 import java.util.Collection;
 import java.util.List;
@@ -18,7 +18,7 @@ import java.util.List;
 public final class CategoryIdArgumentType implements ArgumentType<String> {
 	private static final CategoryIdArgumentType INSTANCE = new CategoryIdArgumentType();
 	private static final SimpleCommandExceptionType INVALID = new SimpleCommandExceptionType(
-			Text.literal("分类 ID 格式无效：只能使用小写字母、数字、下划线、点、连字符和 / 路径分隔符"));
+			Component.literal("分类 ID 格式无效：只能使用小写字母、数字、下划线、点、连字符和 / 路径分隔符"));
 
 	private CategoryIdArgumentType() { }
 

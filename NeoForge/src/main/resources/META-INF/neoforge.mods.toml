@@ -12,27 +12,27 @@ description='''Adds an in-game skill tree editor for Pufferfish's Skills.'''
 [[dependencies.puffish_skills_enhanced]]
 modId="neoforge"
 mandatory=true
-versionRange="[21.1,21.2)"
+versionRange="[26.1.2.71,)"
 ordering="NONE"
 side="BOTH"
 
 [[dependencies.puffish_skills_enhanced]]
 modId="minecraft"
 mandatory=true
-versionRange="[1.21.1,1.21.2)"
+versionRange="[26.1,26.2)"
 ordering="NONE"
 side="BOTH"
 
 [[dependencies.puffish_skills_enhanced]]
 modId="puffish_skills"
 mandatory=true
-versionRange="[0.18.3,)"
+versionRange="[0.19.2,)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.puffish_skills_enhanced]]
 modId="apricityui"
 mandatory=true
-versionRange="[1.2.0,)"
+versionRange="[1.3.2,)"
 ordering="AFTER"
 side="CLIENT"

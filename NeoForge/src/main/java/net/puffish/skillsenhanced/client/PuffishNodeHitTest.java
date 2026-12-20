@@ -1,7 +1,7 @@
 package net.puffish.skillsenhanced.client;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
 import net.puffish.skillsmod.api.Skill;
 import net.puffish.skillsmod.client.config.ClientFrameConfig;
 import net.puffish.skillsmod.client.config.ClientIconConfig;
@@ -15,7 +15,7 @@ import java.util.List;
 public final class PuffishNodeHitTest {
 	private static final NodeHitMaskCache MASKS = new NodeHitMaskCache();
 	private static final Identifier WIDGETS_TEXTURE =
-			Identifier.of("minecraft", "textures/gui/advancements/widgets.png");
+			Identifier.fromNamespaceAndPath("minecraft", "textures/gui/advancements/widgets.png");
 	private static final int ADVANCEMENT_FRAME_SIZE = 26;
 	private static final int ADVANCEMENT_SHEET_SIZE = 256;
 
@@ -30,7 +30,7 @@ public final class PuffishNodeHitTest {
 		if (layers.isEmpty()) {
 			return false;
 		}
-		var client = MinecraftClient.getInstance();
+		var client = Minecraft.getInstance();
 		var size = definition.size();
 		var inconclusive = false;
 		for (var layer : layers) {

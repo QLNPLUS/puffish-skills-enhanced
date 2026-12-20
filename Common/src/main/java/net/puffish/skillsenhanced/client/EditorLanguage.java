@@ -1,8 +1,8 @@
 package net.puffish.skillsenhanced.client;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Component;
 
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -22,11 +22,11 @@ public final class EditorLanguage {
 	private EditorLanguage() { }
 
 	public static boolean isEnglish() {
-		return MinecraftClient.getInstance().getLanguageManager().getLanguage().toLowerCase(Locale.ROOT).startsWith("en");
+		return Minecraft.getInstance().getLanguageManager().getSelected().toLowerCase(Locale.ROOT).startsWith("en");
 	}
 
-	public static MutableText text(String text) {
-		return Text.literal(translate(text));
+	public static MutableComponent text(String text) {
+		return Component.literal(translate(text));
 	}
 
 	public static String translate(String text) {

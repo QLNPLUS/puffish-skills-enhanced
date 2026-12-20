@@ -6,10 +6,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.neoforged.fml.loading.FMLPaths;
-import net.minecraft.resource.Resource;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.WorldSavePath;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.storage.LevelResource;
 import net.puffish.skillsenhanced.editor.EditorDocument;
 
 import java.io.IOException;
@@ -75,7 +75,7 @@ public final class EditorStore {
 		var categories = new LinkedHashSet<String>();
 		var resources = server.getResourceManager();
 		var generatedNamespaces = new HashSet<String>();
-		var generatedDataRoot = server.getSavePath(WorldSavePath.DATAPACKS).resolve(PACK_DIRECTORY).resolve("data");
+		var generatedDataRoot = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(PACK_DIRECTORY).resolve("data");
 		if (Files.isDirectory(generatedDataRoot)) {
 			try (var namespaces = Files.list(generatedDataRoot)) {
 				for (var namespaceDirectory : namespaces.filter(Files::isDirectory).toList()) {
@@ -89,7 +89,7 @@ public final class EditorStore {
 			}
 		}
 		// ResourceManager predicates receive the full resource path, including the starting directory.
-		for (var entry : resources.findResources("puffish_skills",
+		for (var entry : resources.listResources("puffish_skills",
 				candidate -> candidate.getPath().equals("puffish_skills/config.json")).entrySet()) {
 			if (generatedNamespaces.contains(entry.getKey().getNamespace())) {
 				continue;
@@ -183,7 +183,7 @@ public final class EditorStore {
 	}
 
 	private static Path kubeJsDataDirectory(MinecraftServer server) {
-		return server.getRunDirectory().resolve("kubejs").resolve("data");
+		return server.getServerDirectory().resolve("kubejs").resolve("data");
 	}
 
 	private static Path pufferfishConfigDirectory() {
@@ -209,12 +209,12 @@ public final class EditorStore {
 	}
 
 	public static CompletableFuture<Void> reloadResources(MinecraftServer server) throws IOException {
-		var packManager = server.getDataPackManager();
-		packManager.scanPacks();
-		if (!packManager.getIds().contains(PACK_ID)) {
+		var packManager = server.getPackRepository();
+		packManager.reload();
+		if (!packManager.getAvailableIds().contains(PACK_ID)) {
 			throw new IOException("Minecraft 未能识别编辑器数据包；请检查 pack.mcmeta");
 		}
-		var enabled = new ArrayList<>(packManager.getEnabledIds());
+		var enabled = new ArrayList<>(packManager.getSelectedIds());
 		enabled.remove(PACK_ID);
 		enabled.add(0, PACK_ID);
 		return server.reloadResources(enabled);
@@ -223,7 +223,7 @@ public final class EditorStore {
 	public static CompletableFuture<Void> deleteCategory(String namespace, String categoryId, MinecraftServer server) throws IOException {
 		validateNamespace(namespace);
 		validateCategoryId(categoryId);
-		var root = server.getSavePath(WorldSavePath.DATAPACKS).resolve(PACK_DIRECTORY);
+		var root = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(PACK_DIRECTORY);
 		var configPath = root.resolve("data").resolve(namespace).resolve("puffish_skills").resolve("config.json");
 		var config = readMergedPackConfig(server, namespace, configPath);
 		var categories = config.has("categories") && config.get("categories").isJsonArray()
@@ -247,19 +247,19 @@ public final class EditorStore {
 		writeAtomic(configPath, GSON.toJson(config));
 		writePackMetadata(root);
 
-		var packManager = server.getDataPackManager();
-		packManager.scanPacks();
-		if (!packManager.getIds().contains(PACK_ID)) {
+		var packManager = server.getPackRepository();
+		packManager.reload();
+		if (!packManager.getAvailableIds().contains(PACK_ID)) {
 			throw new IOException("分类已从编辑器配置移除，但 Minecraft 未能识别编辑器数据包");
 		}
-		var enabled = new ArrayList<>(packManager.getEnabledIds());
+		var enabled = new ArrayList<>(packManager.getSelectedIds());
 		enabled.remove(PACK_ID);
 		enabled.add(0, PACK_ID);
 		return server.reloadResources(enabled);
 	}
 
 	private static void writeDocument(EditorDocument document, MinecraftServer server) throws IOException {
-		var root = server.getSavePath(WorldSavePath.DATAPACKS).resolve(PACK_DIRECTORY);
+		var root = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(PACK_DIRECTORY);
 		var configPath = root.resolve("data").resolve(document.getNamespace())
 				.resolve("puffish_skills").resolve("config.json");
 		var config = readMergedPackConfig(server, document.getNamespace(), configPath);
@@ -385,7 +385,7 @@ public final class EditorStore {
 	}
 
 	private static JsonObject readResourceObject(Resource resource, String fileName) throws IOException {
-		try (var reader = resource.getReader()) {
+		try (var reader = resource.openAsReader()) {
 			var element = JsonParser.parseReader(reader);
 			if (!element.isJsonObject()) {
 				throw new IOException("配置必须是 JSON 对象：" + fileName);
@@ -437,11 +437,11 @@ public final class EditorStore {
 	}
 
 	private static Identifier id(String namespace, String path) {
-		return Objects.requireNonNull(Identifier.of(namespace, path));
+		return Objects.requireNonNull(Identifier.fromNamespaceAndPath(namespace, path));
 	}
 
 	private static Path categoryDirectory(MinecraftServer server, String namespace, String categoryId) {
-		return server.getSavePath(WorldSavePath.DATAPACKS).resolve(PACK_DIRECTORY).resolve("data").resolve(namespace)
+		return server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(PACK_DIRECTORY).resolve("data").resolve(namespace)
 				.resolve("puffish_skills").resolve("categories").resolve(categoryId);
 	}
 

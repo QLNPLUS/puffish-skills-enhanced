@@ -1,9 +1,9 @@
 package net.puffish.skillsenhanced.client;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
@@ -39,12 +39,12 @@ final class EditorHelpScreen extends Screen {
 	@Override
 	protected void init() {
 		var panelHeight = panelHeight();
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("关闭"), button -> back())
-				.dimensions(width / 2 - 42, height / 2 + panelHeight / 2 - 29, 84, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("关闭"), button -> back())
+				.bounds(width / 2 - 42, height / 2 + panelHeight / 2 - 29, 84, 20).build());
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
 		EditorOverlayNavigation.renderBehind(parent, context, mouseX, mouseY, delta, width, height);
 		var left = width / 2 - 176;
 		var panelHeight = panelHeight();
@@ -55,39 +55,39 @@ final class EditorHelpScreen extends Screen {
 		context.fill(left, top, right, bottom, 0xff202428);
 		context.fill(left, top, right, top + 3, EditorTheme.current().primaryArgb());
 		context.fill(left + 12, top + 34, right - 12, top + 35, 0xff41494e);
-		context.drawCenteredTextWithShadow(textRenderer, title, width / 2, top + 12, 0xffffffff);
+		UiDraw.centeredText(context, font, title, width / 2, top + 12, 0xffffffff);
 		var y = top + 38;
 		for (var line : HELP) {
-			var wrapped = textRenderer.wrapLines(EditorLanguage.text("• " + line), 336);
+			var wrapped = font.split(EditorLanguage.text("• " + line), 336);
 			for (var text : wrapped) {
-				context.drawTextWithShadow(textRenderer, text, left + 16, y, 0xffe2e6ea);
+				UiDraw.text(context, font, text, left + 16, y, 0xffe2e6ea);
 				y += 11;
 			}
 		}
-		super.render(context, mouseX, mouseY, delta);
+		super.extractRenderState(context, mouseX, mouseY, delta);
 	}
 
 	private int panelHeight() {
 		var lines = 0;
 		for (var line : HELP) {
-			lines += Math.max(1, textRenderer.wrapLines(EditorLanguage.text("• " + line), 336).size());
+			lines += Math.max(1, font.split(EditorLanguage.text("• " + line), 336).size());
 		}
 		return Math.min(Math.max(150, 58 + lines * 11 + 35), Math.max(160, height - 24));
 	}
 
 	private void back() {
-		if (client != null) client.setScreen(parent);
+		if (minecraft != null) minecraft.setScreen(parent);
 	}
 
 	@Override
-	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
 			back();
 			return true;
 		}
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		return super.keyPressed(event);
 	}
 
 	@Override
-	public boolean shouldPause() { return false; }
+	public boolean isPauseScreen() { return false; }
 }

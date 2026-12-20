@@ -1,8 +1,8 @@
 package net.puffish.skillsenhanced.client;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
 import org.lwjgl.glfw.GLFW;
 
 /** Native fallback confirmation for edits that must be saved or discarded. */
@@ -22,7 +22,7 @@ final class EditorUnsavedChangesScreen extends Screen {
 
 	@Override
 	protected void init() {
-		clearChildren();
+		clearWidgets();
 		var panelWidth = Math.min(PANEL_WIDTH, width - 24);
 		var left = (width - panelWidth) / 2;
 		var top = (height - 112) / 2;
@@ -33,26 +33,26 @@ final class EditorUnsavedChangesScreen extends Screen {
 		var rowWidth = actionWidth + discardWidth + backWidth + gap * 2;
 		var x = left + (panelWidth - rowWidth) / 2;
 		var y = top + 78;
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存并继续"), button -> {
+		addRenderableWidget(Button.builder(EditorLanguage.text("保存并继续"), button -> {
 			if (canvas.saveForContinue()) {
 				continueNow();
 			} else {
 				error = canvas.getStatus();
 			}
-		}).dimensions(x, y, actionWidth, 20).build());
+		}).bounds(x, y, actionWidth, 20).build());
 		x += actionWidth + gap;
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("不保存并继续"), button -> {
+		addRenderableWidget(Button.builder(EditorLanguage.text("不保存并继续"), button -> {
 			canvas.discardUnsavedChanges();
 			continueNow();
 		})
-				.dimensions(x, y, discardWidth, 20).build());
+				.bounds(x, y, discardWidth, 20).build());
 		x += discardWidth + gap;
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("返回"), button -> back())
-				.dimensions(x, y, backWidth, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("返回"), button -> back())
+				.bounds(x, y, backWidth, 20).build());
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
 		EditorOverlayNavigation.renderBehind(parent, context, mouseX, mouseY, delta, width, height);
 		var panelWidth = Math.min(PANEL_WIDTH, width - 24);
 		var left = (width - panelWidth) / 2;
@@ -60,38 +60,41 @@ final class EditorUnsavedChangesScreen extends Screen {
 		context.fill(left, top, left + panelWidth, top + 112, 0xff202428);
 		context.fill(left, top, left + panelWidth, top + 3, EditorTheme.current().primaryArgb());
 		context.fill(left + 12, top + 34, left + panelWidth - 12, top + 35, 0xff41494e);
-		context.drawCenteredTextWithShadow(textRenderer, title, width / 2, top + 13, 0xffffffff);
-		context.drawCenteredTextWithShadow(textRenderer,
+		UiDraw.centeredText(context, font, title, width / 2, top + 13, 0xffffffff);
+		UiDraw.centeredText(context, font,
 				EditorLanguage.text("检测到尚未保存的修改。选择如何继续。"), width / 2, top + 48, 0xffd5dbde);
 		if (error != null) {
-			context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text(error), width / 2, top + 63,
+			UiDraw.centeredText(context, font, EditorLanguage.text(error), width / 2, top + 63,
 					EditorTheme.current().brightArgb());
 		}
-		super.render(context, mouseX, mouseY, delta);
+		super.extractRenderState(context, mouseX, mouseY, delta);
 	}
 
 	private void continueNow() {
-		if (client != null) {
-			client.setScreen(parent);
+		if (minecraft != null) {
+			minecraft.setScreen(parent);
 			continueAction.run();
 		}
 	}
 
 	private void back() {
-		if (client != null) {
-			client.setScreen(parent);
+		if (minecraft != null) {
+			minecraft.setScreen(parent);
 		}
 	}
 
 	@Override
-	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		int keyCode = event.key();
+		int scanCode = event.scancode();
+		int modifiers = event.modifiers();
 		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
 			back();
 			return true;
 		}
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		return super.keyPressed(event);
 	}
 
 	@Override
-	public boolean shouldPause() { return false; }
+	public boolean isPauseScreen() { return false; }
 }

@@ -1,17 +1,19 @@
 package net.puffish.skillsenhanced.client;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ConfirmScreen;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.tooltip.Tooltip;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.data.AtlasIds;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.puffish.skillsenhanced.editor.EditorDocument;
 import org.lwjgl.glfw.GLFW;
 
@@ -40,7 +42,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private static final long HIGHLIGHT_FADE_OUT_NANOS = 220_000_000L;
 	private static final long HIGHLIGHT_HOLD_NANOS = 380_000_000L;
 	private static final String[] PREVIEW_STATES = {"锁定", "可用", "可购买", "已解锁", "排斥"};
-	private static final Identifier WIDGETS_TEXTURE = Identifier.of("minecraft", "textures/gui/advancements/widgets.png");
+	private static final Identifier WIDGETS_TEXTURE = Identifier.fromNamespaceAndPath("minecraft", "textures/gui/advancements/widgets.png");
 	private static final int ADVANCEMENT_FRAME_SIZE = 26;
 	private static final int ADVANCEMENT_SHEET_SIZE = 256;
 	private static final int ICON_SIZE = 16;
@@ -177,65 +179,65 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 
 	@Override
 	protected void init() {
-		clearChildren();
+		clearWidgets();
 		canvasViewportRight = Math.max(SIDEBAR_WIDTH + 1, width);
 		canvasViewportBottom = Math.max(CANVAS_TOP + 1, height - CANVAS_BOTTOM);
 		canvasRenderScaleX = 1.0;
 		canvasRenderScaleY = 1.0;
-		if (client != null) {
-			EditorTheme.loadIfNeeded(client.runDirectory.toPath());
+		if (minecraft != null) {
+			EditorTheme.loadIfNeeded(Minecraft.getInstance().gameDirectory.toPath());
 		}
 		if (externalChrome) {
 			return;
 		}
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("新增技能"), button -> createSkill())
-				.dimensions(8, 7, 68, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("分类设置"), button -> openScreen(new CategoryPropertiesScreen(document, this)))
-				.dimensions(80, 7, 72, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("新建分类"), button -> requestBeforeLeaving(this::openCreateCategory))
-				.dimensions(156, 7, 72, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(categoryPickerLabel()), button -> openCategoryPicker())
-				.dimensions(232, 7, 144, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("导入分类"), button -> requestBeforeLeaving(this::importSelectedCategory))
-				.dimensions(380, 7, 68, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("新增技能"), button -> createSkill())
+				.bounds(8, 7, 68, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("分类设置"), button -> openScreen(new CategoryPropertiesScreen(document, this)))
+				.bounds(80, 7, 72, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("新建分类"), button -> requestBeforeLeaving(this::openCreateCategory))
+				.bounds(156, 7, 72, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text(categoryPickerLabel()), button -> openCategoryPicker())
+				.bounds(232, 7, 144, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("导入分类"), button -> requestBeforeLeaving(this::importSelectedCategory))
+				.bounds(380, 7, 68, 20).build());
 		var footerButtonTop = height - CANVAS_BOTTOM + 7;
-		addDrawableChild(new ConnectionModeButton(8, footerButtonTop, 58, 20, () -> connectionMode, () -> {
+		addRenderableWidget(new ConnectionModeButton(8, footerButtonTop, 58, 20, () -> connectionMode, () -> {
 			toggleConnectionMode();
 			init();
 		}));
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(exclusiveConnection ? "排斥" : "普通"), button -> {
+		addRenderableWidget(Button.builder(EditorLanguage.text(exclusiveConnection ? "排斥" : "普通"), button -> {
 			exclusiveConnection = !exclusiveConnection;
 			status = exclusiveConnection ? "新连线类型：排斥" : "新连线类型：普通";
 			init();
-		}).dimensions(70, footerButtonTop, 46, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text(bidirectional ? "双向" : "单向"), button -> {
+		}).bounds(70, footerButtonTop, 46, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text(bidirectional ? "双向" : "单向"), button -> {
 			bidirectional = !bidirectional;
 			status = bidirectional ? "新连线方向：双向" : "新连线方向：单向";
 			init();
-		}).dimensions(120, footerButtonTop, 46, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("预览: " + PREVIEW_STATES[previewState]), button -> {
+		}).bounds(120, footerButtonTop, 46, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("预览: " + PREVIEW_STATES[previewState]), button -> {
 			previewState = (previewState + 1) % PREVIEW_STATES.length;
 			button.setMessage(EditorLanguage.text("预览: " + PREVIEW_STATES[previewState]));
-		}).dimensions(170, footerButtonTop, 100, 20).build());
+		}).bounds(170, footerButtonTop, 100, 20).build());
 		var themes = EditorTheme.ColorTheme.values();
 		for (var i = 0; i < themes.length; i++) {
 			var theme = themes[i];
-			addDrawableChild(new ThemeColorButton(width - 78 + i * 12, height - 21, theme, () -> selectTheme(theme.id())));
+			addRenderableWidget(new ThemeColorButton(width - 78 + i * 12, height - 21, theme, () -> selectTheme(theme.id())));
 		}
 		var closeButtonX = width - 50;
 		var saveAndReloadX = closeButtonX - 4 - 62;
 		var saveOnlyX = saveAndReloadX - 4 - 40;
 		var reloadResourcesX = saveOnlyX - 4 - 62;
 		var helpButtonX = reloadResourcesX - 4 - 20;
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("*"), button -> openHelp())
-				.dimensions(helpButtonX, 7, 20, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("资源包重载"), button -> reloadResourcesFromExternalUi())
-				.dimensions(reloadResourcesX, 7, 62, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存"), button -> saveOnlyFromExternalUi())
-				.dimensions(saveOnlyX, 7, 40, 20).build());
-		addDrawableChild(ButtonWidget.builder(EditorLanguage.text("保存并重载"), button -> save())
-				.dimensions(saveAndReloadX, 7, 62, 20).build());
-		addDrawableChild(new DangerButton(closeButtonX, 7, 42, 20, this::close));
+		addRenderableWidget(Button.builder(EditorLanguage.text("*"), button -> openHelp())
+				.bounds(helpButtonX, 7, 20, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("资源包重载"), button -> reloadResourcesFromExternalUi())
+				.bounds(reloadResourcesX, 7, 62, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("保存"), button -> saveOnlyFromExternalUi())
+				.bounds(saveOnlyX, 7, 40, 20).build());
+		addRenderableWidget(Button.builder(EditorLanguage.text("保存并重载"), button -> save())
+				.bounds(saveAndReloadX, 7, 62, 20).build());
+		addRenderableWidget(new DangerButton(closeButtonX, 7, 42, 20, this::onClose));
 	}
 
 	public void createSkill() {
@@ -254,16 +256,14 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		this.status = status;
 	}
 
-	public void prepareExternalScreen(MinecraftClient client, int width, int height, Screen returnScreen) {
-		this.client = client;
-		this.textRenderer = client.textRenderer;
+	public void prepareExternalScreen(Minecraft client, int width, int height, Screen returnScreen) {
 		this.width = width;
 		this.height = height;
 		canvasViewportRight = Math.max(SIDEBAR_WIDTH + 1, width);
 		canvasViewportBottom = Math.max(CANVAS_TOP + 1, height - CANVAS_BOTTOM);
 		canvasRenderScaleX = 1.0;
 		canvasRenderScaleY = 1.0;
-		EditorTheme.loadIfNeeded(client.runDirectory.toPath());
+		EditorTheme.loadIfNeeded(Minecraft.getInstance().gameDirectory.toPath());
 		this.returnScreen = returnScreen == null ? this : returnScreen;
 	}
 
@@ -282,8 +282,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	public void selectTheme(String themeId) {
-		if (client != null) {
-			EditorTheme.select(themeId, client.runDirectory.toPath());
+		if (minecraft != null) {
+			EditorTheme.select(themeId, Minecraft.getInstance().gameDirectory.toPath());
 		}
 	}
 
@@ -399,7 +399,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		}
 		if (!confirmInstanceDeletion.getAsBoolean()) {
 			deleteSkillInstance(skillId);
-			if (client != null) client.setScreen(returnScreen);
+			if (minecraft != null) minecraft.setScreen(returnScreen);
 			return;
 		}
 		var dialog = createExternalForm("deleteSkillConfirm",
@@ -409,9 +409,9 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			openScreen(dialog);
 			return;
 		}
-		if (client == null) return;
+		if (minecraft == null) return;
 		var confirmation = new ConfirmScreen(confirmed -> {
-			client.setScreen(confirmed ? returnScreen : confirmationReturnScreen);
+			minecraft.setScreen(confirmed ? returnScreen : confirmationReturnScreen);
 			if (confirmed) deleteSkillInstance(skillId);
 		}, EditorLanguage.text("删除技能实例"),
 				EditorLanguage.text("确认删除技能实例 " + skillId + " 及其相关连线？未被其他实例引用的定义也会一并移除。"),
@@ -438,7 +438,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	public void returnToEditor() {
-		if (client != null) client.setScreen(returnScreen);
+		if (minecraft != null) minecraft.setScreen(returnScreen);
 	}
 
 	public void deleteSelectedSkills() {
@@ -491,12 +491,12 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			openScreen(dialog);
 			return;
 		}
-		if (client == null) {
+		if (minecraft == null) {
 			return;
 		}
 		var message = "确认删除选中的 " + selectedCount + " 个技能实例及其连线？未被其他实例引用的定义也会一并移除。";
 		var confirmation = new ConfirmScreen(confirmed -> {
-			client.setScreen(returnScreen);
+			minecraft.setScreen(returnScreen);
 			if (confirmed) {
 				deleteSelectedSkills();
 			}
@@ -737,7 +737,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			var current = qualifiedCategory(document.getNamespace(), document.getCategoryId());
 			selectedCategory = availableCategories.contains(current) ? current : availableCategories.stream().findFirst().orElse(null);
 		}
-		if (!externalChrome && client != null && client.currentScreen == this) {
+		if (!externalChrome && minecraft != null && minecraft.screen == this) {
 			init();
 		}
 	}
@@ -820,13 +820,13 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	@Override
-	public void close() {
+	public void onClose() {
 		requestBeforeLeaving(this::closeImmediately);
 	}
 
 	private void closeImmediately() {
-		if (client != null) {
-			client.setScreen(null);
+		if (minecraft != null) {
+			minecraft.setScreen(null);
 		}
 	}
 
@@ -838,16 +838,16 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return namespace + ":" + categoryId;
 	}
 
-	private static final class ConnectionModeButton extends ButtonWidget {
+	private static final class ConnectionModeButton extends Button {
 		private final BooleanSupplier active;
 
 		private ConnectionModeButton(int x, int y, int width, int height, BooleanSupplier active, Runnable onPress) {
-			super(x, y, width, height, EditorLanguage.text("连线模式"), button -> onPress.run(), DEFAULT_NARRATION_SUPPLIER);
+			super(x, y, width, height, EditorLanguage.text("连线模式"), button -> onPress.run(), DEFAULT_NARRATION);
 			this.active = active;
 		}
 
 		@Override
-		protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
+		protected void extractContents(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
 			var enabled = active.getAsBoolean();
 			var hovered = isHovered();
 			var x = getX();
@@ -861,18 +861,18 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			context.fill(x, y, x + 1, y + height, borderColor);
 			context.fill(x + width - 1, y, x + width, y + height, borderColor);
 			context.fill(x, y + height - 1, x + width, y + height, 0xff151719);
-			context.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, getMessage(),
+			UiDraw.centeredText(context, Minecraft.getInstance().font, getMessage(),
 					x + width / 2, y + (height - 8) / 2, 0xffffffff);
 		}
 	}
 
-	private static final class DangerButton extends ButtonWidget {
+	private static final class DangerButton extends Button {
 		private DangerButton(int x, int y, int width, int height, Runnable onPress) {
-			super(x, y, width, height, EditorLanguage.text("关闭"), button -> onPress.run(), DEFAULT_NARRATION_SUPPLIER);
+			super(x, y, width, height, EditorLanguage.text("关闭"), button -> onPress.run(), DEFAULT_NARRATION);
 		}
 
 		@Override
-		protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
+		protected void extractContents(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
 			var hovered = isHovered();
 			var x = getX();
 			var y = getY();
@@ -883,22 +883,22 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			context.fill(x, y, x + 1, y + height, border);
 			context.fill(x + width - 1, y, x + width, y + height, border);
 			context.fill(x, y + height - 1, x + width, y + height, 0xff171a1c);
-			context.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, getMessage(),
+			UiDraw.centeredText(context, Minecraft.getInstance().font, getMessage(),
 					x + width / 2, y + (height - 8) / 2, 0xffffffff);
 		}
 	}
 
-	private static final class ThemeColorButton extends ButtonWidget {
+	private static final class ThemeColorButton extends Button {
 		private final EditorTheme.ColorTheme theme;
 
 		private ThemeColorButton(int x, int y, EditorTheme.ColorTheme theme, Runnable onPress) {
-			super(x, y, 10, 10, EditorLanguage.text("主题颜色：" + theme.label()), button -> onPress.run(), DEFAULT_NARRATION_SUPPLIER);
+			super(x, y, 10, 10, EditorLanguage.text("主题颜色：" + theme.label()), button -> onPress.run(), DEFAULT_NARRATION);
 			this.theme = theme;
-			setTooltip(Tooltip.of(EditorLanguage.text("主题颜色：" + theme.label())));
+			setTooltip(Tooltip.create(EditorLanguage.text("主题颜色：" + theme.label())));
 		}
 
 		@Override
-		protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
+		protected void extractContents(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
 			var active = EditorTheme.current() == theme;
 			var border = active || isHovered() ? EditorTheme.current().brightArgb() : 0xff687176;
 			var buttonX = getX();
@@ -970,7 +970,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			return null;
 		}
 		try {
-			var factory = Class.forName("net.puffish.skillsenhanced.client.AuiEditorScreenFactory", true,
+			var factory = Class.forName("net.puffish.skillsenhanced.minecraft.AuiEditorScreenFactory", true,
 					SkillsEditorScreen.class.getClassLoader());
 			return (Screen) factory.getMethod(method, parameterTypes).invoke(null, arguments);
 		} catch (ReflectiveOperationException | LinkageError exception) {
@@ -983,8 +983,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 
 	private void openScreen(Screen screen) {
 		endSkillDragHistory();
-		if (client != null) {
-			EditorOverlayNavigation.open(client, returnScreen, screen);
+		if (minecraft != null) {
+			EditorOverlayNavigation.open(minecraft, returnScreen, screen);
 		}
 	}
 
@@ -1001,33 +1001,33 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
 		var frameStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.FRAME);
-		renderBackground(context, mouseX, mouseY, delta);
+		extractBackground(context, mouseX, mouseY, delta);
 		renderCanvas(context, mouseX, mouseY);
 		drawSkillSidebar(context, mouseX, mouseY);
 
 		context.fill(0, 0, width, CANVAS_TOP, 0xff242832);
-		context.drawTextWithShadow(textRenderer, EditorLanguage.text(getEditorTitle()), 462, 12, 0xffeeeeee);
+		UiDraw.text(context, font, EditorLanguage.text(getEditorTitle()), 462, 12, 0xffeeeeee);
 		context.fill(0, height - CANVAS_BOTTOM, width, height, 0xff242832);
 		var footerStatusCenter = (280 + width - 110) / 2;
-		context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text(status), footerStatusCenter, height - 21, 0xffeeeeee);
+		UiDraw.centeredText(context, font, EditorLanguage.text(status), footerStatusCenter, height - 21, 0xffeeeeee);
 		var cursorLabel = getCursorPositionLabel();
 		if (!cursorLabel.isEmpty()) {
-			context.drawTextWithShadow(textRenderer, EditorLanguage.text(cursorLabel), width - 214, height - 21, 0xffbbbbbb);
+			UiDraw.text(context, font, EditorLanguage.text(cursorLabel), width - 214, height - 21, 0xffbbbbbb);
 		}
-		context.drawTextWithShadow(textRenderer, EditorLanguage.text(getZoomLabel()), width - 102, height - 21, 0xffbbbbbb);
-		super.render(context, mouseX, mouseY, delta);
+		UiDraw.text(context, font, EditorLanguage.text(getZoomLabel()), width - 102, height - 21, 0xffbbbbbb);
+		super.extractRenderState(context, mouseX, mouseY, delta);
 		if (!EditorOverlayNavigation.isRenderingBehind()) {
 			renderExternalOverlays(context, mouseX, mouseY);
 		}
 		EditorRenderDiagnostics.record(EditorRenderDiagnostics.FRAME, frameStarted);
 		if (!EditorOverlayNavigation.isRenderingBehind()) {
-			EditorRenderDiagnostics.renderOverlay(context, textRenderer, 8, CANVAS_TOP + 4, width);
+			EditorRenderDiagnostics.renderOverlay(context, font, 8, CANVAS_TOP + 4, width);
 		}
 	}
 
-	public void renderCanvas(DrawContext context, int mouseX, int mouseY) {
+	public void renderCanvas(GuiGraphicsExtractor context, int mouseX, int mouseY) {
 		var canvasStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.CANVAS);
 		cursorMouseX = mouseX;
 		cursorMouseY = mouseY;
@@ -1042,18 +1042,18 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 				(int) Math.ceil(canvasViewportBottom * canvasRenderScaleY));
 		try {
 			context.fill(clipLeft, clipTop, clipRight, clipBottom, 0xff000000);
-			var matrices = context.getMatrices();
-			matrices.push();
+			var matrices = context.pose();
+			matrices.pushMatrix();
 			try {
-				matrices.translate(canvasCenterX() + panX, canvasCenterY() + panY, 0.0);
-				matrices.scale((float) scale, (float) scale, 1.0f);
+				matrices.translate((float) (canvasCenterX() + panX), (float) (canvasCenterY() + panY));
+				matrices.scale((float) scale, (float) scale);
 				var backgroundStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.BACKGROUND);
 				drawBackground(context);
 				EditorRenderDiagnostics.record(EditorRenderDiagnostics.BACKGROUND, backgroundStarted);
 				drawConnections(context);
 				drawSkills(context, mouseX, mouseY);
 			} finally {
-				matrices.pop();
+				matrices.popMatrix();
 			}
 			drawGuides(context, clipLeft, clipTop, clipRight, clipBottom);
 			if (SkillHitBoxSettings.editorOverlayEnabled()) {
@@ -1065,7 +1065,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		}
 	}
 
-	public void renderExternalPaletteIcons(DrawContext context, int mouseX, int mouseY) {
+	public void renderExternalPaletteIcons(GuiGraphicsExtractor context, int mouseX, int mouseY) {
 		var paletteStarted = EditorRenderDiagnostics.start(EditorRenderDiagnostics.PALETTE);
 		var definitionIds = document.getDefinitionIds();
 		var bottom = Math.max(CANVAS_TOP, height - CANVAS_BOTTOM);
@@ -1095,8 +1095,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			context.fill(5, rowY + SIDEBAR_ROW_HEIGHT - 3, SIDEBAR_WIDTH - 5,
 					rowY + SIDEBAR_ROW_HEIGHT - 2, 0xff111416);
 		}
-		var matrices = context.getMatrices();
-		matrices.push();
+		var matrices = context.pose();
+		matrices.pushMatrix();
 		for (int row = 0; row < visibleRows; row++) {
 			var index = sidebarScroll + row;
 			if (index >= definitionIds.size()) {
@@ -1106,8 +1106,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			var rowY = SIDEBAR_LIST_TOP + row * SIDEBAR_ROW_HEIGHT;
 			drawScaledDefinitionFrame(context, definitionId, 24, rowY + 18, 0.72f);
 		}
-		context.draw();
-		matrices.pop();
+		UiDraw.flush(context);
+		matrices.popMatrix();
 		for (int row = 0; row < visibleRows; row++) {
 			var index = sidebarScroll + row;
 			if (index >= definitionIds.size()) {
@@ -1123,14 +1123,14 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		EditorRenderDiagnostics.record(EditorRenderDiagnostics.PALETTE, paletteStarted);
 	}
 
-	public void renderExternalOverlays(DrawContext context, int mouseX, int mouseY) {
+	public void renderExternalOverlays(GuiGraphicsExtractor context, int mouseX, int mouseY) {
 		if (contextMenu == null && draggingPaletteDefinition == null && hoveredSkill == null) {
 			return;
 		}
 		flushRenderBuffers(context);
-		var matrices = context.getMatrices();
-		matrices.push();
-		matrices.translate(0.0, 0.0, DRAG_OVERLAY_Z);
+		var matrices = context.pose();
+		matrices.pushMatrix();
+		matrices.translate((float) (0.0), (float) (0.0));
 		if (contextMenu != null) {
 			drawContextMenu(context, mouseX, mouseY);
 		} else if (draggingPaletteDefinition != null) {
@@ -1138,36 +1138,33 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		} else if (hoveredSkill != null) {
 			var title = document.getSkillTitle(hoveredSkill);
 			var description = document.getDefinitionString(hoveredSkill, "description", "");
-			var lines = new java.util.ArrayList<Text>();
+			var lines = new java.util.ArrayList<Component>();
 			lines.add(EditorLanguage.text(title));
 			if (!description.isBlank()) {
 				for (var descriptionLine : description.split("\\R", -1)) {
-					lines.add(EditorLanguage.text(descriptionLine).formatted(net.minecraft.util.Formatting.GRAY));
+					lines.add(EditorLanguage.text(descriptionLine).withStyle(net.minecraft.ChatFormatting.GRAY));
 				}
 			}
-			if (client != null && client.options.advancedItemTooltips) {
-				lines.add(EditorLanguage.text(hoveredSkill).formatted(net.minecraft.util.Formatting.DARK_GRAY));
+			if (minecraft != null && minecraft.options.advancedItemTooltips) {
+				lines.add(EditorLanguage.text(hoveredSkill).withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
 			}
 			// AUI renders the canvas under a local zoom transform. Draw the tooltip in
 			// the unscaled screen coordinate space so Minecraft clamps it against the
 			// actual viewport instead of flipping it too early near the canvas bottom.
 			var scaleX = Math.max(0.0001, canvasRenderScaleX);
 			var scaleY = Math.max(0.0001, canvasRenderScaleY);
-			matrices.push();
-			matrices.scale((float) (1.0 / scaleX), (float) (1.0 / scaleY), 1.0f);
-			context.drawTooltip(textRenderer, lines,
+			matrices.pushMatrix();
+			matrices.scale((float) (1.0 / scaleX), (float) (1.0 / scaleY));
+			UiDraw.tooltip(context, font, lines,
 					(int) Math.round(mouseX * scaleX), (int) Math.round(mouseY * scaleY));
-			matrices.pop();
+			matrices.popMatrix();
 		}
 		flushRenderBuffers(context);
-		matrices.pop();
+		matrices.popMatrix();
 	}
 
-	public void flushRenderBuffers(DrawContext context) {
-		context.draw();
-		if (client != null) {
-			client.getBufferBuilders().getEntityVertexConsumers().draw();
-		}
+	public void flushRenderBuffers(GuiGraphicsExtractor context) {
+		UiDraw.flush(context);
 	}
 
 	private double canvasCenterY() {
@@ -1186,26 +1183,26 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return Math.max(1, (int) Math.ceil(canvasViewportBottom - canvasViewportTop));
 	}
 
-	private void drawSkillSidebar(DrawContext context, int mouseX, int mouseY) {
+	private void drawSkillSidebar(GuiGraphicsExtractor context, int mouseX, int mouseY) {
 		var bottom = Math.max(CANVAS_TOP, height - CANVAS_BOTTOM);
 		context.fill(0, CANVAS_TOP, SIDEBAR_WIDTH, bottom, 0xff171b22);
 		context.fill(SIDEBAR_WIDTH - 1, CANVAS_TOP, SIDEBAR_WIDTH, bottom, EditorTheme.current().brightArgb());
 		context.fill(8, 39, 10, 51, EditorTheme.current().brightArgb());
-		context.drawTextWithShadow(textRenderer, EditorLanguage.text("技能库"), 10, 40, 0xffffffff);
-		context.drawText(textRenderer, EditorLanguage.translate("拖入画布放置 · …编辑"), 10, 49, 0xffaeb7c2, false);
+		UiDraw.text(context, font, EditorLanguage.text("技能库"), 10, 40, 0xffffffff);
+		UiDraw.textNoShadow(context, font, EditorLanguage.translate("拖入画布放置 · …编辑"), 10, 49, 0xffaeb7c2);
 		var definitionIds = document.getDefinitionIds();
 		var countLeft = SIDEBAR_WIDTH - 28;
 		var countTop = CANVAS_TOP + 5;
 		context.fill(countLeft, countTop, countLeft + 18, countTop + 16, EditorTheme.current().brightArgb());
 		context.fill(countLeft + 1, countTop + 1, countLeft + 17, countTop + 15, EditorTheme.current().selectedArgb(0xff));
-		context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text(Integer.toString(definitionIds.size())),
+		UiDraw.centeredText(context, font, EditorLanguage.text(Integer.toString(definitionIds.size())),
 				countLeft + 9, countTop + 4, EditorTheme.current().lightArgb());
 		var listBottom = bottom - 8;
 		var visibleRows = Math.max(0, (listBottom - SIDEBAR_LIST_TOP) / SIDEBAR_ROW_HEIGHT);
 		var maxScroll = Math.max(0, definitionIds.size() - visibleRows);
 		sidebarScroll = Math.max(0, Math.min(sidebarScroll, maxScroll));
 		if (definitionIds.isEmpty()) {
-			context.drawTextWithShadow(textRenderer, EditorLanguage.text("创建技能后会显示在这里"), 10, SIDEBAR_LIST_TOP + 4, 0xffaeb7c2);
+			UiDraw.text(context, font, EditorLanguage.text("创建技能后会显示在这里"), 10, SIDEBAR_LIST_TOP + 4, 0xffaeb7c2);
 			return;
 		}
 		for (int row = 0; row < visibleRows; row++) {
@@ -1228,15 +1225,15 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			}
 			drawScaledDefinitionFrame(context, definitionId, 24, rowY + 18, 0.72f);
 			drawScaledDefinitionIcon(context, definitionId, 24, rowY + 18, 0.72f);
-			var title = textRenderer.trimToWidth(document.getSkillTitle(definitionId), SIDEBAR_WIDTH - 66);
-			context.drawTextWithShadow(textRenderer, EditorLanguage.text(title), 41, rowY + 6, 0xffeeeeee);
-			var idText = textRenderer.trimToWidth(definitionId, SIDEBAR_WIDTH - 66);
-			context.drawText(textRenderer, idText, 41, rowY + 20, 0xffaeb7c2, false);
+			var title = font.plainSubstrByWidth(document.getSkillTitle(definitionId), SIDEBAR_WIDTH - 66);
+			UiDraw.text(context, font, EditorLanguage.text(title), 41, rowY + 6, 0xffeeeeee);
+			var idText = font.plainSubstrByWidth(definitionId, SIDEBAR_WIDTH - 66);
+			UiDraw.textNoShadow(context, font, idText, 41, rowY + 20, 0xffaeb7c2);
 			var uses = document.getDefinitionUseCount(definitionId);
-			context.drawText(textRenderer, Integer.toString(uses), SIDEBAR_WIDTH - 48, rowY + 20, 0xff9ea8b2, false);
+			UiDraw.textNoShadow(context, font, Integer.toString(uses), SIDEBAR_WIDTH - 48, rowY + 20, 0xff9ea8b2);
 			context.fill(SIDEBAR_WIDTH - 32, rowY + 9, SIDEBAR_WIDTH - 10, rowY + 31,
 					hovered ? EditorTheme.current().primaryArgb() : 0xff3d4148);
-			context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text("…"), SIDEBAR_WIDTH - 21, rowY + 15, 0xffffffff);
+			UiDraw.centeredText(context, font, EditorLanguage.text("…"), SIDEBAR_WIDTH - 21, rowY + 15, 0xffffffff);
 		}
 	}
 
@@ -1281,7 +1278,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		}
 	}
 
-	private void drawPaletteDrag(DrawContext context, int mouseX, int mouseY) {
+	private void drawPaletteDrag(GuiGraphicsExtractor context, int mouseX, int mouseY) {
 		var left = mouseX + 10;
 		var top = mouseY + 10;
 		context.fill(left + 2, top + 3, left + 154, top + 42, 0x99000000);
@@ -1290,11 +1287,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		context.fill(left + 2, top + 2, left + 4, top + 38, EditorTheme.current().lightArgb());
 		drawScaledDefinitionFrame(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
 		drawScaledDefinitionIcon(context, draggingPaletteDefinition, left + 24, top + 20, 0.72f);
-		context.drawTextWithShadow(textRenderer,
-				EditorLanguage.text(textRenderer.trimToWidth(document.getSkillTitle(draggingPaletteDefinition), 102)),
+		UiDraw.text(context, font,
+				EditorLanguage.text(font.plainSubstrByWidth(document.getSkillTitle(draggingPaletteDefinition), 102)),
 				left + 42, top + 8, 0xffffffff);
-		context.drawText(textRenderer,
-				textRenderer.trimToWidth(draggingPaletteDefinition, 102), left + 42, top + 22, 0xffb8c2cc, false);
+		UiDraw.textNoShadow(context, font, font.plainSubstrByWidth(draggingPaletteDefinition, 102), left + 42, top + 22, 0xffb8c2cc);
 	}
 
 	private CanvasSegment clipConnection(int x1, int y1, int x2, int y2) {
@@ -1351,8 +1347,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 				&& mouseX < canvasViewportRight && mouseY < canvasViewportBottom;
 	}
 
-	private void drawBackground(DrawContext context) {
-		if (client == null) {
+	private void drawBackground(GuiGraphicsExtractor context) {
+		if (minecraft == null) {
 			return;
 		}
 		var textureId = identifier(document.getCategoryBackgroundTexture("minecraft:textures/gui/advancements/backgrounds/stone.png"));
@@ -1402,13 +1398,13 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			}
 		}
 		if (position.equals("tile")) {
-			context.drawTexture(textureId, drawX, drawY, 0, 0, drawWidth, drawHeight, textureWidth, textureHeight);
+			UiDraw.texture(context, textureId, drawX, drawY, 0, 0, drawWidth, drawHeight, textureWidth, textureHeight);
 		} else {
-			context.drawTexture(textureId, drawX, drawY, 0, 0, drawWidth, drawHeight, drawWidth, drawHeight);
+			UiDraw.texture(context, textureId, drawX, drawY, 0, 0, drawWidth, drawHeight, drawWidth, drawHeight);
 		}
 	}
 
-	private void drawGuides(DrawContext context, int clipLeft, int clipTop, int clipRight, int clipBottom) {
+	private void drawGuides(GuiGraphicsExtractor context, int clipLeft, int clipTop, int clipRight, int clipBottom) {
 		if (!isGuideVisible()) {
 			return;
 		}
@@ -1546,7 +1542,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return layers;
 	}
 
-	private void drawHitMaskOverlay(DrawContext context) {
+	private void drawHitMaskOverlay(GuiGraphicsExtractor context) {
 		var skillIds = document.getSkillIdsSnapshot();
 		var drawn = 0;
 		var nodeSize = 1f;
@@ -1570,7 +1566,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		}
 	}
 
-	private void drawHitMaskBox(DrawContext context, int centerX, int centerY, int halfSize, int color) {
+	private void drawHitMaskBox(GuiGraphicsExtractor context, int centerX, int centerY, int halfSize, int color) {
 		var left = centerX - halfSize;
 		var top = centerY - halfSize;
 		var right = centerX + halfSize;
@@ -1581,8 +1577,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		context.fill(right, top, right + 1, bottom + 1, color);
 	}
 
-	private void drawHitMaskShape(DrawContext context, String skillId, int centerX, int centerY, float nodeSize) {
-		if (client == null) {
+	private void drawHitMaskShape(GuiGraphicsExtractor context, String skillId, int centerX, int centerY, float nodeSize) {
+		if (minecraft == null) {
 			return;
 		}
 		for (var entry : nodeLayers(skillId)) {
@@ -1590,7 +1586,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			if (halfSize <= 0) {
 				continue;
 			}
-			var grid = hitMasks.grid(client, entry.layer().texture());
+			var grid = hitMasks.grid(minecraft, entry.layer().texture());
 			if (grid == null) {
 				continue;
 			}
@@ -1618,7 +1614,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		}
 	}
 
-	private void drawConnections(DrawContext context) {
+	private void drawConnections(GuiGraphicsExtractor context) {
 		var started = EditorRenderDiagnostics.start(EditorRenderDiagnostics.CONNECTIONS);
 		connectionRenderer.clear();
 		var connections = document.getConnectionsSnapshot();
@@ -1649,7 +1645,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		EditorRenderDiagnostics.record(EditorRenderDiagnostics.CONNECTIONS, started);
 	}
 
-	private void drawLine(DrawContext context, int x1, int y1, int x2, int y2, int thickness, int color) {
+	private void drawLine(GuiGraphicsExtractor context, int x1, int y1, int x2, int y2, int thickness, int color) {
 		var steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
 		var radius = Math.max(0, thickness / 2);
 		if (steps == 0) {
@@ -1664,7 +1660,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		}
 	}
 
-	private void drawSkills(DrawContext context, int mouseX, int mouseY) {
+	private void drawSkills(GuiGraphicsExtractor context, int mouseX, int mouseY) {
 		var started = EditorRenderDiagnostics.start(EditorRenderDiagnostics.NODES);
 		var skillIds = document.getSkillIdsSnapshot();
 		var profiling = EditorRenderDiagnostics.isEnabled();
@@ -1840,44 +1836,44 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return Math.max(min, Math.min(max, value));
 	}
 
-	private void drawFrame(DrawContext context, String skillId, int x, int y) {
+	private void drawFrame(GuiGraphicsExtractor context, String skillId, int x, int y) {
 		drawFrame(context, document.getFrame(skillId), x, y);
 	}
 
-	private void drawDefinitionFrame(DrawContext context, String definitionId, int x, int y) {
+	private void drawDefinitionFrame(GuiGraphicsExtractor context, String definitionId, int x, int y) {
 		drawFrame(context, document.getFrameByDefinitionId(definitionId), x, y);
 	}
 
-	private void drawScaledFrame(DrawContext context, String skillId, int x, int y, float nodeScale) {
+	private void drawScaledFrame(GuiGraphicsExtractor context, String skillId, int x, int y, float nodeScale) {
 		drawAtNodeScale(context, x, y, nodeScale, () -> drawFrame(context, skillId, x, y));
 	}
 
-	private void drawScaledDefinitionFrame(DrawContext context, String definitionId, int x, int y, float nodeScale) {
+	private void drawScaledDefinitionFrame(GuiGraphicsExtractor context, String definitionId, int x, int y, float nodeScale) {
 		drawAtNodeScale(context, x, y, nodeScale, () -> drawDefinitionFrame(context, definitionId, x, y));
 	}
 
-	private void drawScaledIcon(DrawContext context, String skillId, int x, int y, float nodeScale) {
+	private void drawScaledIcon(GuiGraphicsExtractor context, String skillId, int x, int y, float nodeScale) {
 		drawAtNodeScale(context, x, y, nodeScale, () -> drawIcon(context, skillId, x, y));
 	}
 
-	private void drawScaledDefinitionIcon(DrawContext context, String definitionId, int x, int y, float nodeScale) {
+	private void drawScaledDefinitionIcon(GuiGraphicsExtractor context, String definitionId, int x, int y, float nodeScale) {
 		drawAtNodeScale(context, x, y, nodeScale, () -> drawDefinitionIcon(context, definitionId, x, y));
 	}
 
 	/** Uses the same node-centered transform for frames and icons to avoid fractional edge misalignment. */
-	private void drawAtNodeScale(DrawContext context, int x, int y, float nodeScale, Runnable render) {
-		var matrices = context.getMatrices();
-		matrices.push();
+	private void drawAtNodeScale(GuiGraphicsExtractor context, int x, int y, float nodeScale, Runnable render) {
+		var matrices = context.pose();
+		matrices.pushMatrix();
 		try {
-			matrices.translate(x * (1.0f - nodeScale), y * (1.0f - nodeScale), 0.0f);
-			matrices.scale(nodeScale, nodeScale, 1.0f);
+			matrices.translate((float) (x * (1.0f - nodeScale)), (float) (y * (1.0f - nodeScale)));
+			matrices.scale(nodeScale, nodeScale);
 			render.run();
 		} finally {
-			matrices.pop();
+			matrices.popMatrix();
 		}
 	}
 
-	private void drawFrame(DrawContext context, JsonObject frame, int x, int y) {
+	private void drawFrame(GuiGraphicsExtractor context, JsonObject frame, int x, int y) {
 		var halfSize = 13;
 		var size = 26;
 		var type = stringAt(frame, "type", "advancement");
@@ -1885,7 +1881,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		if (type.equals("advancement")) {
 			var data = frame.has("data") && frame.get("data").isJsonObject() ? frame.getAsJsonObject("data") : new JsonObject();
 			var frameName = stringAt(data, "frame", "task");
-			context.drawGuiTexture(advancementFrameTexture(frameName, previewState == 3),
+			UiDraw.guiTexture(context, advancementFrameTexture(frameName, previewState == 3),
 					x - halfSize, y - halfSize, size, size);
 		} else if (type.equals("texture")) {
 			var data = frame.has("data") && frame.get("data").isJsonObject() ? frame.getAsJsonObject("data") : new JsonObject();
@@ -1906,12 +1902,12 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			var textureId = identifier(texture);
 			if (textureId == null) {
 				context.fill(x - halfSize, y - halfSize, x + halfSize, y + halfSize, 0xff4b2630);
-				context.drawCenteredTextWithShadow(textRenderer, EditorLanguage.text("?"), x, y - 4, 0xffffaaaa);
+				UiDraw.centeredText(context, font, EditorLanguage.text("?"), x, y - 4, 0xffffaaaa);
 			} else {
-				context.drawTexture(textureId, x - halfSize, y - halfSize, 0, 0, size, size, size, size);
+				UiDraw.texture(context, textureId, x - halfSize, y - halfSize, 0, 0, size, size, size, size);
 			}
 		} else {
-			context.drawGuiTexture(advancementFrameTexture("task", previewState == 3),
+			UiDraw.guiTexture(context, advancementFrameTexture("task", previewState == 3),
 					x - halfSize, y - halfSize, size, size);
 		}
 		if (darkenFallbackState) {
@@ -1925,10 +1921,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			default -> "task";
 		};
 		var state = obtained ? "obtained" : "unobtained";
-		return Identifier.of("minecraft", "advancements/" + normalizedFrame + "_frame_" + state);
+		return Identifier.fromNamespaceAndPath("minecraft", "advancements/" + normalizedFrame + "_frame_" + state);
 	}
 
-	private void drawRoundedFrame(DrawContext context, int centerX, int centerY, int halfSize, int border, int fill) {
+	private void drawRoundedFrame(GuiGraphicsExtractor context, int centerX, int centerY, int halfSize, int border, int fill) {
 		var size = halfSize * 2;
 		var left = centerX - halfSize;
 		var top = centerY - halfSize;
@@ -1939,7 +1935,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		}
 	}
 
-	private void drawRoundedRect(DrawContext context, int left, int top, int width, int height, int radius, int color) {
+	private void drawRoundedRect(GuiGraphicsExtractor context, int left, int top, int width, int height, int radius, int color) {
 		radius = Math.min(radius, Math.min(width, height) / 2);
 		for (int row = 0; row < height; row++) {
 			var edgeDepth = Math.min(row, height - 1 - row);
@@ -1950,7 +1946,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		}
 	}
 
-	private void drawAntialiasedSpan(DrawContext context, double start, double end, int y, int color) {
+	private void drawAntialiasedSpan(GuiGraphicsExtractor context, double start, double end, int y, int color) {
 		if (end <= start) return;
 		var first = (int) Math.floor(start);
 		var last = (int) Math.ceil(end) - 1;
@@ -1970,42 +1966,42 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return (color & 0x00ffffff) | (alpha << 24);
 	}
 
-	private void drawIcon(DrawContext context, String skillId, int x, int y) {
+	private void drawIcon(GuiGraphicsExtractor context, String skillId, int x, int y) {
 		drawResolvedIcon(context, document.getIconType(skillId), document.getIconValue(skillId), x, y);
 	}
 
-	private void drawDefinitionIcon(DrawContext context, String definitionId, int x, int y) {
+	private void drawDefinitionIcon(GuiGraphicsExtractor context, String definitionId, int x, int y) {
 		drawResolvedIcon(context, document.getIconTypeByDefinitionId(definitionId),
 				document.getIconValueByDefinitionId(definitionId), x, y);
 	}
 
-	private void drawResolvedIcon(DrawContext context, String type, String iconValue, int x, int y) {
-		if (client == null) {
+	private void drawResolvedIcon(GuiGraphicsExtractor context, String type, String iconValue, int x, int y) {
+		if (minecraft == null) {
 			return;
 		}
 		var iconId = identifier(iconValue);
 		if (iconId == null) {
-			iconId = Identifier.of("minecraft", "book");
+			iconId = Identifier.fromNamespaceAndPath("minecraft", "book");
 		}
 		if (type.equals("item")) {
-			var item = Registries.ITEM.getOrEmpty(iconId).orElse(Items.BARRIER);
-			var matrices = context.getMatrices();
-			matrices.push();
+			var item = BuiltInRegistries.ITEM.getOptional(iconId).orElse(Items.BARRIER);
+			var matrices = context.pose();
+			matrices.pushMatrix();
 			try {
-				matrices.translate(0.0, 0.0, 1.0);
-				context.drawItem(new ItemStack(item), x - 8, y - 8);
+				matrices.translate((float) (0.0), (float) (0.0));
+				context.item(new ItemStack(item), x - 8, y - 8);
 			} finally {
-				matrices.pop();
+				matrices.popMatrix();
 			}
 		} else if (type.equals("effect")) {
-			var effect = Registries.STATUS_EFFECT.getOrEmpty(iconId);
+			var effect = BuiltInRegistries.MOB_EFFECT.getOptional(iconId);
 			effect.ifPresent(statusEffect -> {
-				var entry = Registries.STATUS_EFFECT.getEntry(statusEffect);
-				var sprite = client.getStatusEffectSpriteManager().getSprite(entry);
-				context.drawSprite(x - 9, y - 9, 1, 18, 18, sprite);
+				var entry = BuiltInRegistries.MOB_EFFECT.wrapAsHolder(statusEffect);
+				var sprite = minecraft.getAtlasManager().getAtlasOrThrow(AtlasIds.GUI).getSprite(Gui.getMobEffectSprite(entry));
+				UiDraw.sprite(context, x - 9, y - 9, 1, 18, 18, sprite);
 			});
 		} else if (type.equals("texture")) {
-			context.drawTexture(iconId, x - 8, y - 8, 0, 0, 16, 16, 16, 16);
+			UiDraw.texture(context, iconId, x - 8, y - 8, 0, 0, 16, 16, 16, 16);
 		}
 	}
 
@@ -2077,7 +2073,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		var hasReadableMask = false;
 		for (var layer : layers) {
 			var halfSize = Math.round(layer.nodeHalf() * nodeSize * (float) scale);
-			var outcome = hitMasks.contains(client, layer.layer(), point[0], point[1], halfSize, pixelX, pixelY);
+			var outcome = hitMasks.contains(minecraft, layer.layer(), point[0], point[1], halfSize, pixelX, pixelY);
 			if (outcome == NodeHitMaskCache.Result.HIT) {
 				return NodeHitMaskCache.Result.HIT;
 			}
@@ -2157,7 +2153,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return (int) (mouseY - top - CONTEXT_MENU_PADDING) / CONTEXT_MENU_ROW_HEIGHT;
 	}
 
-	private void drawContextMenu(DrawContext context, int mouseX, int mouseY) {
+	private void drawContextMenu(GuiGraphicsExtractor context, int mouseX, int mouseY) {
 		var left = contextMenuLeft();
 		var top = contextMenuTop();
 		var right = left + CONTEXT_MENU_WIDTH;
@@ -2175,7 +2171,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			var hovered = contextMenuActionAt(mouseX, mouseY) == index;
 			context.fill(left + 3, rowTop, right - 3, rowTop + CONTEXT_MENU_ROW_HEIGHT - 1,
 					hovered ? theme.selectedArgb(0xff) : 0xff252b34);
-			context.drawTextWithShadow(textRenderer, EditorLanguage.text(labels.get(index)), left + 10, rowTop + 6,
+			UiDraw.text(context, font, EditorLanguage.text(labels.get(index)), left + 10, rowTop + 6,
 					hovered ? theme.lightArgb() : 0xffeeeeee);
 		}
 	}
@@ -2253,7 +2249,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	@Override
-	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+	public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
+		double mouseX = event.x();
+		double mouseY = event.y();
+		int button = event.button();
 		if (contextMenu != null) {
 			if (button == GLFW.GLFW_MOUSE_BUTTON_1) {
 				var action = contextMenuActionAt(mouseX, mouseY);
@@ -2267,7 +2266,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			}
 			return true;
 		}
-		if (super.mouseClicked(mouseX, mouseY, button)) {
+		if (super.mouseClicked(event, doubled)) {
 			return true;
 		}
 		if (mouseX < SIDEBAR_WIDTH && mouseY >= canvasViewportTop && mouseY < canvasViewportBottom) {
@@ -2319,7 +2318,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		if (!inCanvas(mouseX, mouseY)) {
 			return false;
 		}
-		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && Screen.hasAltDown() && isGuideVisible()) {
+		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && minecraft.hasAltDown() && isGuideVisible()) {
 			beginGuideDrag(mouseX, mouseY);
 			return true;
 		}
@@ -2343,7 +2342,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 				}
 				return true;
 			}
-			if (skillId != null && Screen.hasShiftDown()) {
+			if (skillId != null && minecraft.hasShiftDown()) {
 				endSkillDragHistory();
 				document.beginUndoableEdit();
 				skillDragHistoryActive = true;
@@ -2369,7 +2368,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 				lastMouseY = mouseY;
 				return true;
 			}
-			if (skillId == null && Screen.hasShiftDown()) {
+			if (skillId == null && minecraft.hasShiftDown()) {
 				endSkillDragHistory();
 				beginSelectionHistory();
 				selectionBaseSkills.clear();
@@ -2478,7 +2477,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	@Override
-	public boolean mouseReleased(double mouseX, double mouseY, int button) {
+	public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event) {
+		double mouseX = event.x();
+		double mouseY = event.y();
+		int button = event.button();
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && draggingGuides) {
 			endGuideDrag();
 			return true;
@@ -2521,7 +2523,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			}
 			draggingPaletteDefinition = null;
 			paletteDragMoved = false;
-			super.mouseReleased(mouseX, mouseY, button);
+			super.mouseReleased(event);
 			return true;
 		}
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && selectingSkills) {
@@ -2541,7 +2543,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && pendingShiftClickSkill != null) {
 			if (pendingShiftClickMoved
 					|| Math.hypot(mouseX - pendingShiftClickStartX, mouseY - pendingShiftClickStartY) >= 4.0) {
-				mouseDragged(mouseX, mouseY, button, mouseX - lastMouseX, mouseY - lastMouseY);
+				mouseDragged(new net.minecraft.client.input.MouseButtonEvent(mouseX, mouseY, new net.minecraft.client.input.MouseButtonInfo(button, 0)), mouseX - lastMouseX, mouseY - lastMouseY);
 			}
 			var skillId = pendingShiftClickSkill;
 			if (!pendingShiftClickMoved && document.getSkills().has(skillId)) {
@@ -2569,11 +2571,14 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			draggingCanvas = false;
 			endSkillDragHistory();
 		}
-		return super.mouseReleased(mouseX, mouseY, button);
+		return super.mouseReleased(event);
 	}
 
 	@Override
-	public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+	public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent event, double deltaX, double deltaY) {
+		double mouseX = event.x();
+		double mouseY = event.y();
+		int button = event.button();
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1 && draggingGuides) {
 			if (guideDragAxisX) {
 				guideOffsetX += (mouseX - lastMouseX) / scale;
@@ -2593,7 +2598,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			return true;
 		}
 		if (button != GLFW.GLFW_MOUSE_BUTTON_1) {
-			return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+			return super.mouseDragged(event, deltaX, deltaY);
 		}
 		if (pendingShiftClickSkill != null && !pendingShiftClickMoved) {
 			if (Math.hypot(mouseX - pendingShiftClickStartX, mouseY - pendingShiftClickStartY) < 4.0) {
@@ -2609,7 +2614,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			var world = toWorld(mouseX, mouseY);
 			var targetX = world[0] - dragOffsetX;
 			var targetY = world[1] - dragOffsetY;
-			var fineMovement = Screen.hasShiftDown() || pendingShiftClickMoved;
+			var fineMovement = minecraft.hasShiftDown() || pendingShiftClickMoved;
 			var x = fineMovement ? (int) Math.round(targetX) : snap(targetX);
 			var y = fineMovement ? (int) Math.round(targetY) : snap(targetY);
 			if (draggingSelectedGroup && groupDragStartPositions.containsKey(draggingSkill)) {
@@ -2636,7 +2641,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			lastMouseY = mouseY;
 			return true;
 		}
-		return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+		return super.mouseDragged(event, deltaX, deltaY);
 	}
 
 	@Override
@@ -2686,7 +2691,10 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	@Override
-	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		int keyCode = event.key();
+		int scanCode = event.scancode();
+		int modifiers = event.modifiers();
 		if (keyCode == GLFW.GLFW_KEY_F8) {
 			EditorRenderDiagnostics.toggle();
 			return true;
@@ -2715,7 +2723,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			return true;
 		}
 		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-			close();
+			onClose();
 			return true;
 		}
 		if (keyCode == GLFW.GLFW_KEY_DELETE || keyCode == GLFW.GLFW_KEY_BACKSPACE) {
@@ -2732,7 +2740,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			};
 			if (moved) return true;
 		}
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		return super.keyPressed(event);
 	}
 
 	private record ClipboardSkill(String sourceId, JsonObject data, String definitionId, JsonObject definition) { }
@@ -2754,7 +2762,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 }
