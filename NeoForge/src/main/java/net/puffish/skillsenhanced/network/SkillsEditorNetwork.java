@@ -37,7 +37,7 @@ public final class SkillsEditorNetwork {
 	public static void register(RegisterPayloadHandlersEvent event) {
 		PayloadRegistrar registrar = event.registrar(PROTOCOL);
 		registrar.playBidirectional(EditorPayload.TYPE, EditorPayload.CODEC,
-				SkillsEditorNetwork::handleClientPayload, SkillsEditorNetwork::handleServerPayload);
+				SkillsEditorNetwork::handleServerPayload, SkillsEditorNetwork::handleClientPayload);
 	}
 
 	public static void openEditor(ServerPlayer player, String documentJson) {
