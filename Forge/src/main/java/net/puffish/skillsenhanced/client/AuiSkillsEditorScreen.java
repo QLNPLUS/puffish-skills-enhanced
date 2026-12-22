@@ -110,12 +110,25 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		super.resize(client, width, height);
 		var page = getLinkedDocument();
 		if (page != null) {
+			// AUI resolves its document viewport asynchronously. Rebuild the page after a window resize so
+			// the toolbar/sidebar/canvas all use the new viewport instead of the previous layout.
+			page.refresh();
 			prepareCanvasViewport(page, client);
 			populatePage(page);
+			resetPageCaches();
 			bindPageEvents(page);
 		} else {
 			canvas.prepareExternalScreen(client, width, height, this);
 		}
+	}
+
+	private void syncCanvasViewport(Document page, double scaleX, double scaleY) {
+		var canvasElement = page.getElementById("editor-canvas");
+		var bounds = canvasElement == null ? null : canvasElement.getBoundingClientRect();
+		if (bounds == null) {
+			return;
+		}
+		canvas.setExternalCanvasViewport(bounds.left, bounds.top, bounds.right, bounds.bottom, scaleX, scaleY);
 	}
 
 	private void prepareCanvasViewport(Document page, MinecraftClient client) {
@@ -157,6 +170,9 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		var page = getLinkedDocument();
 		var viewportScaleX = page == null ? 1.0 : Math.max(0.0001, page.getViewportScaleX());
 		var viewportScaleY = page == null ? 1.0 : Math.max(0.0001, page.getViewportScaleY());
+		if (page != null) {
+			syncCanvasViewport(page, viewportScaleX, viewportScaleY);
+		}
 		var matrices = context.getMatrices();
 		matrices.push();
 		matrices.scale((float) viewportScaleX, (float) viewportScaleY, 1.0f);
@@ -273,6 +289,20 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 		populateCategoryMenu(page);
 		setGuideMenuOpen(guideMenuOpen, page);
 		refreshLabels(page);
+	}
+
+	private void resetPageCaches() {
+		lastCanvasOverlayHtml = null;
+		lastStatus = null;
+		lastZoom = null;
+		lastTitle = null;
+		lastConnectionMode = null;
+		lastConnectionActive = null;
+		lastPreview = null;
+		lastGuideVerticalUi = null;
+		lastGuideHorizontalUi = null;
+		lastGuideSpacingUi = null;
+		lastGuideToggleActive = null;
 	}
 
 	private void bindPageEvents(Document page) {
