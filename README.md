@@ -50,5 +50,5 @@ Pufferfish's Skills 使用命令奖励发放物品，例如在技能解锁时给
 ## 构建
 
 需要 JDK 25。NeoForge 模组产物位于 `NeoForge/build/libs/`，文件名形如
-`puffish-skills-enhanced-neoforge-26.1.2-0.9.3.jar`。Minecraft 26.1.2 已不再混淆，
+`puffish-skills-enhanced-neoforge-26.1.2-1.0.0.jar`。Minecraft 26.1.2 已不再混淆，
 构建使用 Architectury Loom 的 `loom-no-remap` 模式，无需 Yarn 映射。

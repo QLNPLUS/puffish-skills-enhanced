@@ -1,11 +1,15 @@
 # Changelog
 
+## 1.0.0
+
+- First stable release for Minecraft 26.1.2 on NeoForge 26.1.2.130.
+- Fixed the editor payload handlers being registered in the wrong direction, which made category requests fail with `Unknown editor payload action`.
+- Fixed the AUI editor canvas viewport being captured before the first layout pass and becoming stale after a window resize; the graph, toolbar, library, and footer now relayout with the resized viewport.
+- Verified the client through the main menu, the `NeoForgeTest` world, Pufferfish's skill tree, and the AUI editor; render diagnostics reported 3/3 sample skills and 3/3 connections on the canvas.
+
 ## 0.9.3
 
 - Ported the 0.9.3 editor feature set to NeoForge 26.1.2 for Minecraft 26.1.2 (Java 25, official mappings, 26.1 render/input APIs).
-- Fixed the editor payload handlers being registered in the wrong direction, which made category requests fail with `Unknown editor payload action` in the 26.1.2 client.
-- Fixed the AUI editor canvas viewport being captured before the first layout pass and becoming stale after a window resize; the graph, toolbar, library, and footer now relayout with the resized viewport.
-- Verified the 26.1.2 client through the main menu, the `NeoForgeTest` world, Pufferfish's skill tree, and the AUI editor; render diagnostics reported 3/3 sample skills and 3/3 connections on the canvas.
 - Added alignment guides with vertical/horizontal toggles, 4-256 px spacing, Alt-drag positioning, and offset reset.
 - Added pixel-accurate hitboxes for the editor canvas and Pufferfish's own skill screen, with an optional hit-area overlay.
 - Added an attribute picker to the reward editor that inserts any registered attribute into the reward JSON.
