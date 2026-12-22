@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0
+
+- First stable release for Minecraft 1.21.1 on NeoForge 21.1.252.
+- Fixed the AUI editor canvas viewport being captured before the first layout pass and becoming stale after a window resize; the graph, toolbar, library, and footer now relayout with the resized viewport.
+
 ## 0.9.3
 
 - Ported the 0.9.3 editor feature set to NeoForge 21.1 for Minecraft 1.21.1.
