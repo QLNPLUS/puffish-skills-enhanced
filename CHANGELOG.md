@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0
+
+- First stable release for Minecraft 1.20.1 on Forge 47.4.0.
+- Fixed the AUI editor canvas viewport being captured before the first layout pass and becoming stale after a window resize; the graph, toolbar, library, and footer now relayout with the resized viewport.
+
 ## 0.9.3
 
 - Added canvas alignment guides. The toolbar's Guides menu switches horizontal and vertical guides on and off separately and sets their pixel spacing from presets or ±4 steps. Guides stay locked to canvas coordinates, so panning and zooming move them with the graph; hold Alt and drag to move the guide pattern (grabbing a single line moves only that axis), and Reset Guide Position returns them to the canvas origin.
