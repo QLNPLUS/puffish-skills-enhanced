@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- Improved pixel-accurate node hit testing: unreadable masks now fall back to a small icon safe box instead of the full node rectangle, item/effect icons get the same safe region, alpha thresholds are stricter, and masks use full resolution.
+- Replaced hardcoded AUI editor hit zones with DOM element bounds and removed coordinate-based footer action dispatch.
+
 ## 1.0.0
 
 - First stable release for Minecraft 1.21.1 on NeoForge 21.1.252.
