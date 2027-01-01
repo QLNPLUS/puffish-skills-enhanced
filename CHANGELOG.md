@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- Reworked pixel-accurate node hit testing for Minecraft 26.1.2 to use GUI atlas advancement sprites instead of the removed `widgets.png` sheet.
+- Unreadable masks now fall back to a small icon safe box instead of the full node rectangle, and item/effect icons get the same safe region.
+- Tightened alpha thresholds and switched to full-resolution masks; cache entries are cleared on client resource reload.
+- Replaced hardcoded AUI editor hit zones with DOM element bounds and removed coordinate-based footer action dispatch.
+
 ## 1.0.0
 
 - First stable release for Minecraft 26.1.2 on NeoForge 26.1.2.130.
