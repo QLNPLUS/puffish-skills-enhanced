@@ -1,7 +1,7 @@
 package net.puffish.skillsenhanced.client;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.gui.screens.advancements.AdvancementWidgetType;
 import net.puffish.skillsmod.api.Skill;
 import net.puffish.skillsmod.client.config.ClientFrameConfig;
 import net.puffish.skillsmod.client.config.ClientIconConfig;
@@ -14,12 +14,12 @@ import java.util.List;
 /** Pixel-level hit testing against the frames and texture icons that Pufferfish paints. */
 public final class PuffishNodeHitTest {
 	private static final NodeHitMaskCache MASKS = new NodeHitMaskCache();
-	private static final Identifier WIDGETS_TEXTURE =
-			Identifier.fromNamespaceAndPath("minecraft", "textures/gui/advancements/widgets.png");
-	private static final int ADVANCEMENT_FRAME_SIZE = 26;
-	private static final int ADVANCEMENT_SHEET_SIZE = 256;
 
 	private PuffishNodeHitTest() { }
+
+	public static void clearMasks() {
+		MASKS.clear();
+	}
 
 	public static boolean outsidePaintedPixels(ClientSkillConfig skill, ClientSkillDefinitionConfig definition,
 			Skill.State state, int worldX, int worldY) {
@@ -27,37 +27,39 @@ public final class PuffishNodeHitTest {
 			return false;
 		}
 		var layers = layers(definition, state);
-		if (layers.isEmpty()) {
-			return false;
-		}
 		var client = Minecraft.getInstance();
 		var size = definition.size();
-		var inconclusive = false;
+		var sawReadableLayer = false;
 		for (var layer : layers) {
 			var half = Math.round(layer.nodeHalf() * size);
 			var outcome = MASKS.contains(client, layer.texture(), skill.x(), skill.y(), half, worldX, worldY);
 			if (outcome == NodeHitMaskCache.Result.HIT) {
 				return false;
 			}
-			if (outcome == NodeHitMaskCache.Result.UNKNOWN) {
-				inconclusive = true;
+			if (outcome == NodeHitMaskCache.Result.MISS) {
+				sawReadableLayer = true;
 			}
 		}
-		return !inconclusive;
+		var textureIcon = definition.icon() instanceof ClientIconConfig.TextureIconConfig;
+		if (sawReadableLayer && textureIcon) {
+			return true;
+		}
+		return !insideIconSafeBox(skill, size, worldX, worldY);
+	}
+
+	private static boolean insideIconSafeBox(ClientSkillConfig skill, float size, int worldX, int worldY) {
+		var half = Math.max(1, Math.round(8.0F * size));
+		return Math.abs(worldX - skill.x()) < half && Math.abs(worldY - skill.y()) < half;
 	}
 
 	private static List<Layer> layers(ClientSkillDefinitionConfig definition, Skill.State state) {
 		var layers = new ArrayList<Layer>();
 		var frame = definition.frame();
 		if (frame instanceof ClientFrameConfig.AdvancementFrameConfig advancement) {
-			var u = switch (advancement.frame()) {
-				case GOAL -> 52;
-				case CHALLENGE -> 26;
-				default -> 0;
-			};
-			var v = state == Skill.State.UNLOCKED ? 128 : 154;
-			add(layers, NodeHitMaskCache.TextureLayer.sheet(WIDGETS_TEXTURE, u, v,
-					ADVANCEMENT_FRAME_SIZE, ADVANCEMENT_FRAME_SIZE, ADVANCEMENT_SHEET_SIZE, ADVANCEMENT_SHEET_SIZE), 13f);
+			var widgetType = state == Skill.State.UNLOCKED
+					? AdvancementWidgetType.OBTAINED
+					: AdvancementWidgetType.UNOBTAINED;
+			add(layers, NodeHitMaskCache.TextureLayer.sprite(widgetType.frameSprite(advancement.frame())), 13f);
 		} else if (frame instanceof ClientFrameConfig.TextureFrameConfig texture) {
 			var available = texture.availableTexture();
 			var current = switch (state) {

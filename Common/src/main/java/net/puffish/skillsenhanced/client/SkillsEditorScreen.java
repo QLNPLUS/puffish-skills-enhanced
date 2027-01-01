@@ -1,8 +1,10 @@
 package net.puffish.skillsenhanced.client;
 
 import com.google.gson.JsonObject;
+import net.minecraft.advancements.AdvancementType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.screens.advancements.AdvancementWidgetType;
 import net.minecraft.data.AtlasIds;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -42,9 +44,6 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private static final long HIGHLIGHT_FADE_OUT_NANOS = 220_000_000L;
 	private static final long HIGHLIGHT_HOLD_NANOS = 380_000_000L;
 	private static final String[] PREVIEW_STATES = {"锁定", "可用", "可购买", "已解锁", "排斥"};
-	private static final Identifier WIDGETS_TEXTURE = Identifier.fromNamespaceAndPath("minecraft", "textures/gui/advancements/widgets.png");
-	private static final int ADVANCEMENT_FRAME_SIZE = 26;
-	private static final int ADVANCEMENT_SHEET_SIZE = 256;
 	private static final int ICON_SIZE = 16;
 	private static final int GUIDE_DEFAULT_SPACING = 32;
 	private static final int GUIDE_MIN_SPACING = 4;
@@ -65,7 +64,11 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private final CategoryActions categoryActions;
 	private final BooleanSupplier confirmInstanceDeletion;
 	private final SkillConnectionRenderer connectionRenderer = new SkillConnectionRenderer();
-	private final NodeHitMaskCache hitMasks = new NodeHitMaskCache();
+	private static final NodeHitMaskCache hitMasks = new NodeHitMaskCache();
+
+	public static void clearHitMasks() {
+		hitMasks.clear();
+	}
 	private final boolean externalChrome;
 	private Screen returnScreen;
 	private String savedSnapshot;
@@ -1487,14 +1490,6 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return frame.has("data") && frame.get("data").isJsonObject() ? frame.getAsJsonObject("data") : new JsonObject();
 	}
 
-	private static int advancementU(String frameName) {
-		return switch (frameName) {
-			case "goal" -> 52;
-			case "challenge" -> 26;
-			default -> 0;
-		};
-	}
-
 	private static String frameStateKey(int state) {
 		return switch (state) {
 			case 0 -> "locked";
@@ -1521,10 +1516,17 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 					: List.of(new NodeLayer(NodeHitMaskCache.TextureLayer.wholeImage(textureId), 13f));
 		}
 		var data = frameData(frame);
-		var u = type.equals("advancement") ? advancementU(stringAt(data, "frame", "task")) : 0;
-		var v = type.equals("advancement") ? (previewState == 3 ? 128 : 154) : 128;
-		return List.of(new NodeLayer(NodeHitMaskCache.TextureLayer.sheet(WIDGETS_TEXTURE, u, v,
-				ADVANCEMENT_FRAME_SIZE, ADVANCEMENT_FRAME_SIZE, ADVANCEMENT_SHEET_SIZE, ADVANCEMENT_SHEET_SIZE), 13f));
+		var frameType = advancementType(stringAt(data, "frame", "task"));
+		var widgetType = previewState == 3 ? AdvancementWidgetType.OBTAINED : AdvancementWidgetType.UNOBTAINED;
+		return List.of(new NodeLayer(NodeHitMaskCache.TextureLayer.sprite(widgetType.frameSprite(frameType)), 13f));
+	}
+
+	private static AdvancementType advancementType(String name) {
+		return switch (name) {
+			case "goal" -> AdvancementType.GOAL;
+			case "challenge" -> AdvancementType.CHALLENGE;
+			default -> AdvancementType.TASK;
+		};
 	}
 
 	private List<NodeLayer> iconLayers(String type, String iconValue) {
@@ -1586,7 +1588,7 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			if (halfSize <= 0) {
 				continue;
 			}
-			var grid = hitMasks.grid(minecraft, entry.layer().texture());
+			var grid = hitMasks.grid(minecraft, entry.layer());
 			if (grid == null) {
 				continue;
 			}
@@ -2034,7 +2036,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			if (result == NodeHitMaskCache.Result.HIT) {
 				return skillId;
 			}
-			if (result == NodeHitMaskCache.Result.UNKNOWN && unreadableFallback == null && nodeBoxAt(skillId, x, y)) {
+			if (result == NodeHitMaskCache.Result.UNKNOWN && unreadableFallback == null
+					&& nodeSafeBoxAt(skillId, x, y)) {
 				unreadableFallback = skillId;
 			}
 		}
@@ -2057,12 +2060,21 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return Math.abs(x - point[0]) < halfSize && Math.abs(y - point[1]) < halfSize;
 	}
 
+	private boolean nodeSafeBoxAt(String skillId, double x, double y) {
+		var point = toScreen(document.getSkillX(skillId), document.getSkillY(skillId));
+		var halfSize = Math.max(1, Math.round(8f * definitionSize(skillId) * (float) scale));
+		return Math.abs(x - point[0]) < halfSize && Math.abs(y - point[1]) < halfSize;
+	}
+
 	private NodeHitMaskCache.Result nodePixelsAt(String skillId, double x, double y) {
 		var point = toScreen(document.getSkillX(skillId), document.getSkillY(skillId));
 		var nodeSize = definitionSize(skillId);
 		var frameHalf = Math.round(13f * nodeSize * (float) scale);
 		if (Math.abs(x - point[0]) >= frameHalf || Math.abs(y - point[1]) >= frameHalf) {
 			return NodeHitMaskCache.Result.MISS;
+		}
+		if (!document.getIconType(skillId).equals("texture") && nodeSafeBoxAt(skillId, x, y)) {
+			return NodeHitMaskCache.Result.HIT;
 		}
 		var layers = nodeLayers(skillId);
 		if (layers.isEmpty()) {

@@ -2,6 +2,7 @@ package net.puffish.skillsenhanced.client;
 
 import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.resources.Identifier;
 
@@ -12,13 +13,12 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** Reads texture alpha into a small mask grid so node hit tests follow painted pixels. */
+/** Reads texture alpha into a full-resolution mask so node hit tests follow painted pixels. */
 public final class NodeHitMaskCache {
-	private static final int ALPHA_THRESHOLD = 8;
-	private static final int MAX_GRID_AXIS = 128;
+	private static final int ALPHA_THRESHOLD = 32;
 
-	private final Map<Identifier, MaskGrid> grids = new HashMap<>();
-	private final Set<Identifier> unreadable = new HashSet<>();
+	private final Map<MaskKey, MaskGrid> grids = new HashMap<>();
+	private final Set<MaskKey> unreadable = new HashSet<>();
 	private ResourceManager owner;
 
 	public Result contains(Minecraft client, TextureLayer layer, int centerX, int centerY, int half,
@@ -32,7 +32,7 @@ public final class NodeHitMaskCache {
 		if (pointX < left || pointX >= left + side || pointY < top || pointY >= top + side) {
 			return Result.MISS;
 		}
-		var grid = grid(client, layer.texture());
+		var grid = grid(client, layer);
 		if (grid == null) {
 			return Result.UNKNOWN;
 		}
@@ -43,11 +43,11 @@ public final class NodeHitMaskCache {
 		if (textureX < 0 || textureY < 0 || textureX >= grid.sourceWidth() || textureY >= grid.sourceHeight()) {
 			return Result.MISS;
 		}
-		return grid.opaqueAt(textureX / grid.step(), textureY / grid.step()) ? Result.HIT : Result.MISS;
+		return grid.opaqueAt(textureX, textureY) ? Result.HIT : Result.MISS;
 	}
 
-	public MaskGrid grid(Minecraft client, Identifier texture) {
-		if (client == null || texture == null) {
+	public MaskGrid grid(Minecraft client, TextureLayer layer) {
+		if (client == null || layer == null || layer.texture() == null) {
 			return null;
 		}
 		var manager = client.getResourceManager();
@@ -56,30 +56,37 @@ public final class NodeHitMaskCache {
 		}
 		if (owner != manager) {
 			owner = manager;
-			grids.clear();
-			unreadable.clear();
+			clear();
 		}
-		if (unreadable.contains(texture)) {
+		var key = new MaskKey(layer.texture(), layer.atlasSprite());
+		if (unreadable.contains(key)) {
 			return null;
 		}
-		var cached = grids.get(texture);
+		var cached = grids.get(key);
 		if (cached != null) {
 			return cached;
 		}
-		var grid = read(manager, texture);
+		var grid = layer.atlasSprite()
+				? readSprite(client, layer.texture())
+				: readResource(manager, layer.texture());
 		if (grid == null) {
-			unreadable.add(texture);
+			unreadable.add(key);
 			return null;
 		}
-		grids.put(texture, grid);
+		grids.put(key, grid);
 		return grid;
 	}
 
+	public void clear() {
+		grids.clear();
+		unreadable.clear();
+	}
+
 	public double[] cellBounds(TextureLayer layer, MaskGrid grid, int cellX, int cellY) {
-		var startU = (double) (cellX * grid.step()) / grid.sourceWidth();
-		var endU = (double) Math.min(grid.sourceWidth(), (cellX + 1) * grid.step()) / grid.sourceWidth();
-		var startV = (double) (cellY * grid.step()) / grid.sourceHeight();
-		var endV = (double) Math.min(grid.sourceHeight(), (cellY + 1) * grid.step()) / grid.sourceHeight();
+		var startU = (double) cellX / grid.sourceWidth();
+		var endU = (double) Math.min(grid.sourceWidth(), cellX + 1) / grid.sourceWidth();
+		var startV = (double) cellY / grid.sourceHeight();
+		var endV = (double) Math.min(grid.sourceHeight(), cellY + 1) / grid.sourceHeight();
 		return new double[]{
 				(startU - layer.u0()) / (layer.u1() - layer.u0()),
 				(startV - layer.v0()) / (layer.v1() - layer.v0()),
@@ -88,7 +95,7 @@ public final class NodeHitMaskCache {
 		};
 	}
 
-	private static MaskGrid read(ResourceManager manager, Identifier texture) {
+	private static MaskGrid readResource(ResourceManager manager, Identifier texture) {
 		var resource = manager.getResource(texture);
 		if (resource.isEmpty()) {
 			return null;
@@ -96,41 +103,7 @@ public final class NodeHitMaskCache {
 		try (InputStream stream = resource.get().open()) {
 			var image = NativeImage.read(stream);
 			try {
-				var sourceWidth = image.getWidth();
-				var sourceHeight = image.getHeight();
-				if (sourceWidth <= 0 || sourceHeight <= 0) {
-					return null;
-				}
-				var step = Math.max(1, (int) Math.ceil(Math.max(sourceWidth, sourceHeight) / (double) MAX_GRID_AXIS));
-				var width = (sourceWidth + step - 1) / step;
-				var height = (sourceHeight + step - 1) / step;
-				var opaque = new boolean[width * height];
-				var opaqueCells = 0;
-				for (var y = 0; y < height; y++) {
-					for (var x = 0; x < width; x++) {
-						var filled = false;
-						var startY = y * step;
-						var endY = Math.min(sourceHeight, (y + 1) * step);
-						var startX = x * step;
-						var endX = Math.min(sourceWidth, (x + 1) * step);
-						for (var sy = startY; sy < endY && !filled; sy++) {
-							for (var sx = startX; sx < endX; sx++) {
-								if (((image.getPixel(sx, sy) >>> 24) & 0xFF) >= ALPHA_THRESHOLD) {
-									filled = true;
-									break;
-								}
-							}
-						}
-						opaque[y * width + x] = filled;
-						if (filled) {
-							opaqueCells++;
-						}
-					}
-				}
-				if (opaqueCells == 0) {
-					return null;
-				}
-				return new MaskGrid(sourceWidth, sourceHeight, step, width, height, opaque);
+				return readImage(image);
 			} finally {
 				image.close();
 			}
@@ -138,6 +111,54 @@ public final class NodeHitMaskCache {
 			return null;
 		}
 	}
+
+	private static MaskGrid readSprite(Minecraft client, Identifier spriteId) {
+		try {
+			var contents = client.getAtlasManager().getAtlasOrThrow(AtlasIds.GUI).getSprite(spriteId).contents();
+			var width = contents.width();
+			var height = contents.height();
+			if (width <= 0 || height <= 0) {
+				return null;
+			}
+			var opaque = new boolean[width * height];
+			var opaquePixels = 0;
+			for (var y = 0; y < height; y++) {
+				for (var x = 0; x < width; x++) {
+					if (!contents.isTransparent(0, x, y)) {
+						opaque[y * width + x] = true;
+						opaquePixels++;
+					}
+				}
+			}
+			return opaquePixels == 0 ? null : new MaskGrid(width, height, 1, width, height, opaque);
+		} catch (RuntimeException exception) {
+			return null;
+		}
+	}
+
+	private static MaskGrid readImage(NativeImage image) {
+		var sourceWidth = image.getWidth();
+		var sourceHeight = image.getHeight();
+		if (sourceWidth <= 0 || sourceHeight <= 0) {
+			return null;
+		}
+		var opaque = new boolean[sourceWidth * sourceHeight];
+		var opaquePixels = 0;
+		for (var y = 0; y < sourceHeight; y++) {
+			for (var x = 0; x < sourceWidth; x++) {
+				if (((image.getPixel(x, y) >>> 24) & 0xFF) >= ALPHA_THRESHOLD) {
+					opaque[y * sourceWidth + x] = true;
+					opaquePixels++;
+				}
+			}
+		}
+		if (opaquePixels == 0) {
+			return null;
+		}
+		return new MaskGrid(sourceWidth, sourceHeight, 1, sourceWidth, sourceHeight, opaque);
+	}
+
+	private record MaskKey(Identifier texture, boolean atlasSprite) { }
 
 	public record MaskGrid(int sourceWidth, int sourceHeight, int step, int width, int height, boolean[] opaque) {
 		public boolean opaqueAt(int x, int y) {
@@ -151,7 +172,7 @@ public final class NodeHitMaskCache {
 		UNKNOWN
 	}
 
-	public record TextureLayer(Identifier texture, float u0, float v0, float u1, float v1) {
+	public record TextureLayer(Identifier texture, boolean atlasSprite, float u0, float v0, float u1, float v1) {
 		public TextureLayer {
 			if (u1 <= u0 || v1 <= v0) {
 				throw new IllegalArgumentException("texture layer UV range must be increasing");
@@ -159,15 +180,20 @@ public final class NodeHitMaskCache {
 		}
 
 		public static TextureLayer wholeImage(Identifier texture) {
-			return new TextureLayer(texture, 0.0f, 0.0f, 1.0f, 1.0f);
+			return new TextureLayer(texture, false, 0.0f, 0.0f, 1.0f, 1.0f);
 		}
 
-		public static TextureLayer sheet(Identifier texture, int regionU, int regionV, int regionWidth,
-				int regionHeight, int sheetWidth, int sheetHeight) {
-			if (sheetWidth <= 0 || sheetHeight <= 0 || regionWidth <= 0 || regionHeight <= 0) {
+		public static TextureLayer sprite(Identifier spriteId) {
+			return new TextureLayer(spriteId, true, 0.0f, 0.0f, 1.0f, 1.0f);
+		}
+
+		public static TextureLayer sheet(Identifier texture,
+				int regionU, int regionV, int regionWidth, int regionHeight,
+				int sheetWidth, int sheetHeight) {
+			if (regionWidth <= 0 || regionHeight <= 0 || sheetWidth <= 0 || sheetHeight <= 0) {
 				throw new IllegalArgumentException("sheet and region sizes must be positive");
 			}
-			return new TextureLayer(texture,
+			return new TextureLayer(texture, false,
 					(float) regionU / sheetWidth,
 					(float) regionV / sheetHeight,
 					(float) (regionU + regionWidth) / sheetWidth,

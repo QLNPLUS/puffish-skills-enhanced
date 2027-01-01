@@ -485,10 +485,6 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 			graphInputCaptured = false;
 			return;
 		}
-		if (mouse.button == GLFW.GLFW_MOUSE_BUTTON_1 && dispatchScaleOrFooterActionAt(x, y, action)) {
-			event.preventDefault();
-			return;
-		}
 		if (actionElement != null) {
 			if (mouse.button == GLFW.GLFW_MOUSE_BUTTON_1) {
 				event.preventDefault();
@@ -958,34 +954,19 @@ public final class AuiSkillsEditorScreen extends ApricityScreen implements Edito
 
 	private boolean insideEditorInput(double x, double y) {
 		var page = getLinkedDocument();
-		var viewportHeight = page == null ? height : page.getViewportSize().height();
-		return x >= 164 && y >= 34 && y < viewportHeight - 32
-				|| x >= 4 && x < 160 && y >= 58 && y < viewportHeight - 32;
-	}
-
-	private boolean dispatchScaleOrFooterActionAt(double x, double y, String actualAction) {
-		var page = getLinkedDocument();
 		if (page == null) {
 			return false;
 		}
-		var viewport = page.getViewportSize();
-		if ("ui-zoom-in".equals(actualAction) || "ui-zoom-out".equals(actualAction)) return false;
-		if (y < viewport.height() - 25 || y >= viewport.height() - 5) {
+		return insideElement(page.getElementById("editor-canvas"), x, y)
+				|| insideElement(page.getElementById("definition-list"), x, y);
+	}
+
+	private static boolean insideElement(Element element, double x, double y) {
+		if (element == null) {
 			return false;
 		}
-		if (x >= 8 && x < 66 && !"connections".equals(actualAction)) {
-			canvas.toggleConnectionMode();
-		} else if (x >= 70 && x < 116 && !"exclusive".equals(actualAction)) {
-			canvas.toggleExclusiveConnection();
-		} else if (x >= 120 && x < 166 && !"direction".equals(actualAction)) {
-			canvas.toggleBidirectional();
-		} else if (x >= 170 && x < 270 && !"preview".equals(actualAction)) {
-			canvas.cyclePreviewState();
-		} else {
-			return false;
-		}
-		refreshLabels(page);
-		return true;
+		var bounds = element.getBoundingClientRect();
+		return x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
 	}
 
 	private Element closestAttribute(Object target, String attribute) {
