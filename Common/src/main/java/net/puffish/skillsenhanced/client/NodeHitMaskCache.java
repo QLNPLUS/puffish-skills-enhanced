@@ -14,8 +14,7 @@ import java.util.Set;
 
 /** Reads texture alpha into a small mask grid so node hit tests follow painted pixels. */
 public final class NodeHitMaskCache {
-	private static final int ALPHA_THRESHOLD = 8;
-	private static final int MAX_GRID_AXIS = 128;
+	private static final int ALPHA_THRESHOLD = 32;
 
 	private final Map<Identifier, MaskGrid> grids = new HashMap<>();
 	private final Set<Identifier> unreadable = new HashSet<>();
@@ -56,8 +55,7 @@ public final class NodeHitMaskCache {
 		}
 		if (owner != manager) {
 			owner = manager;
-			grids.clear();
-			unreadable.clear();
+			clear();
 		}
 		if (unreadable.contains(texture)) {
 			return null;
@@ -73,6 +71,11 @@ public final class NodeHitMaskCache {
 		}
 		grids.put(texture, grid);
 		return grid;
+	}
+
+	public void clear() {
+		grids.clear();
+		unreadable.clear();
 	}
 
 	public double[] cellBounds(TextureLayer layer, MaskGrid grid, int cellX, int cellY) {
@@ -101,36 +104,20 @@ public final class NodeHitMaskCache {
 				if (sourceWidth <= 0 || sourceHeight <= 0) {
 					return null;
 				}
-				var step = Math.max(1, (int) Math.ceil(Math.max(sourceWidth, sourceHeight) / (double) MAX_GRID_AXIS));
-				var width = (sourceWidth + step - 1) / step;
-				var height = (sourceHeight + step - 1) / step;
-				var opaque = new boolean[width * height];
-				var opaqueCells = 0;
-				for (var y = 0; y < height; y++) {
-					for (var x = 0; x < width; x++) {
-						var filled = false;
-						var startY = y * step;
-						var endY = Math.min(sourceHeight, (y + 1) * step);
-						var startX = x * step;
-						var endX = Math.min(sourceWidth, (x + 1) * step);
-						for (var sy = startY; sy < endY && !filled; sy++) {
-							for (var sx = startX; sx < endX; sx++) {
-								if (((image.getColor(sx, sy) >>> 24) & 0xFF) >= ALPHA_THRESHOLD) {
-									filled = true;
-									break;
-								}
-							}
-						}
-						opaque[y * width + x] = filled;
-						if (filled) {
-							opaqueCells++;
+				var opaque = new boolean[sourceWidth * sourceHeight];
+				var opaquePixels = 0;
+				for (var y = 0; y < sourceHeight; y++) {
+					for (var x = 0; x < sourceWidth; x++) {
+						if (((image.getColor(x, y) >>> 24) & 0xFF) >= ALPHA_THRESHOLD) {
+							opaque[y * sourceWidth + x] = true;
+							opaquePixels++;
 						}
 					}
 				}
-				if (opaqueCells == 0) {
+				if (opaquePixels == 0) {
 					return null;
 				}
-				return new MaskGrid(sourceWidth, sourceHeight, step, width, height, opaque);
+				return new MaskGrid(sourceWidth, sourceHeight, 1, sourceWidth, sourceHeight, opaque);
 			} finally {
 				image.close();
 			}

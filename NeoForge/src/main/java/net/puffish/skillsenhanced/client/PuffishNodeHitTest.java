@@ -27,23 +27,29 @@ public final class PuffishNodeHitTest {
 			return false;
 		}
 		var layers = layers(definition, state);
-		if (layers.isEmpty()) {
-			return false;
-		}
 		var client = MinecraftClient.getInstance();
 		var size = definition.size();
-		var inconclusive = false;
+		var sawReadableLayer = false;
 		for (var layer : layers) {
 			var half = Math.round(layer.nodeHalf() * size);
 			var outcome = MASKS.contains(client, layer.texture(), skill.x(), skill.y(), half, worldX, worldY);
 			if (outcome == NodeHitMaskCache.Result.HIT) {
 				return false;
 			}
-			if (outcome == NodeHitMaskCache.Result.UNKNOWN) {
-				inconclusive = true;
+			if (outcome == NodeHitMaskCache.Result.MISS) {
+				sawReadableLayer = true;
 			}
 		}
-		return !inconclusive;
+		var textureIcon = definition.icon() instanceof ClientIconConfig.TextureIconConfig;
+		if (sawReadableLayer && textureIcon) {
+			return true;
+		}
+		return !insideIconSafeBox(skill, size, worldX, worldY);
+	}
+
+	private static boolean insideIconSafeBox(ClientSkillConfig skill, float size, int worldX, int worldY) {
+		var half = Math.max(1, Math.round(8.0F * size));
+		return Math.abs(worldX - skill.x()) < half && Math.abs(worldY - skill.y()) < half;
 	}
 
 	private static List<Layer> layers(ClientSkillDefinitionConfig definition, Skill.State state) {

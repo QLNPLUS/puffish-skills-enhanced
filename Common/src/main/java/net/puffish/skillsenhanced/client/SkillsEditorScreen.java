@@ -63,7 +63,11 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 	private final CategoryActions categoryActions;
 	private final BooleanSupplier confirmInstanceDeletion;
 	private final SkillConnectionRenderer connectionRenderer = new SkillConnectionRenderer();
-	private final NodeHitMaskCache hitMasks = new NodeHitMaskCache();
+	private static final NodeHitMaskCache hitMasks = new NodeHitMaskCache();
+
+	public static void clearHitMasks() {
+		hitMasks.clear();
+	}
 	private final boolean externalChrome;
 	private Screen returnScreen;
 	private String savedSnapshot;
@@ -2038,7 +2042,8 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 			if (result == NodeHitMaskCache.Result.HIT) {
 				return skillId;
 			}
-			if (result == NodeHitMaskCache.Result.UNKNOWN && unreadableFallback == null && nodeBoxAt(skillId, x, y)) {
+			if (result == NodeHitMaskCache.Result.UNKNOWN && unreadableFallback == null
+					&& nodeSafeBoxAt(skillId, x, y)) {
 				unreadableFallback = skillId;
 			}
 		}
@@ -2061,12 +2066,21 @@ public final class SkillsEditorScreen extends Screen implements EditorHistoryCon
 		return Math.abs(x - point[0]) < halfSize && Math.abs(y - point[1]) < halfSize;
 	}
 
+	private boolean nodeSafeBoxAt(String skillId, double x, double y) {
+		var point = toScreen(document.getSkillX(skillId), document.getSkillY(skillId));
+		var halfSize = Math.max(1, Math.round(8f * definitionSize(skillId) * (float) scale));
+		return Math.abs(x - point[0]) < halfSize && Math.abs(y - point[1]) < halfSize;
+	}
+
 	private NodeHitMaskCache.Result nodePixelsAt(String skillId, double x, double y) {
 		var point = toScreen(document.getSkillX(skillId), document.getSkillY(skillId));
 		var nodeSize = definitionSize(skillId);
 		var frameHalf = Math.round(13f * nodeSize * (float) scale);
 		if (Math.abs(x - point[0]) >= frameHalf || Math.abs(y - point[1]) >= frameHalf) {
 			return NodeHitMaskCache.Result.MISS;
+		}
+		if (!document.getIconType(skillId).equals("texture") && nodeSafeBoxAt(skillId, x, y)) {
+			return NodeHitMaskCache.Result.HIT;
 		}
 		var layers = nodeLayers(skillId);
 		if (layers.isEmpty()) {
