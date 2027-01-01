@@ -64,8 +64,7 @@ public final class NodeHitMaskCache {
 		UNKNOWN
 	}
 
-	private static final int ALPHA_THRESHOLD = 8;
-	private static final int MAX_GRID_AXIS = 128;
+	private static final int ALPHA_THRESHOLD = 32;
 
 	private final Map<Identifier, MaskGrid> grids = new HashMap<>();
 	private final Set<Identifier> unreadable = new HashSet<>();
@@ -110,8 +109,7 @@ public final class NodeHitMaskCache {
 		if (owner != manager) {
 			// A resource reload swaps in a new manager; every cached PNG may have changed with it.
 			owner = manager;
-			grids.clear();
-			unreadable.clear();
+			clear();
 		}
 		if (unreadable.contains(texture)) {
 			return null;
@@ -133,6 +131,11 @@ public final class NodeHitMaskCache {
 	 * Maps a mask cell back onto the unit square of a layer's drawn quad, so the debug overlay can stroke
 	 * the real silhouette instead of the bounding box.
 	 */
+	public void clear() {
+		grids.clear();
+		unreadable.clear();
+	}
+
 	public double[] cellBounds(TextureLayer layer, MaskGrid grid, int cellX, int cellY) {
 		var startU = (cellX * grid.step()) / (double) grid.sourceWidth();
 		var endU = Math.min(grid.sourceWidth(), (cellX + 1) * grid.step()) / (double) grid.sourceWidth();
@@ -158,35 +161,20 @@ public final class NodeHitMaskCache {
 				if (sourceWidth <= 0 || sourceHeight <= 0) {
 					return null;
 				}
-				var step = Math.max(1, (int) Math.ceil(Math.max(sourceWidth, sourceHeight) / (double) MAX_GRID_AXIS));
-				var width = (sourceWidth + step - 1) / step;
-				var height = (sourceHeight + step - 1) / step;
-				var opaque = new boolean[width * height];
-				var opaqueCells = 0;
-				for (int y = 0; y < height; y++) {
-					for (int x = 0; x < width; x++) {
-						// A downsampled cell counts as opaque when any of the pixels it covers is visible.
-						var filled = false;
-						for (int sy = y * step; sy < Math.min(sourceHeight, (y + 1) * step) && !filled; sy++) {
-							for (int sx = x * step; sx < Math.min(sourceWidth, (x + 1) * step); sx++) {
-								if (((image.getColor(sx, sy) >>> 24) & 0xff) >= ALPHA_THRESHOLD) {
-									filled = true;
-									break;
-								}
-							}
-						}
-						opaque[y * width + x] = filled;
-						if (filled) {
-							opaqueCells++;
+				var opaque = new boolean[sourceWidth * sourceHeight];
+				var opaquePixels = 0;
+				for (var y = 0; y < sourceHeight; y++) {
+					for (var x = 0; x < sourceWidth; x++) {
+						if (((image.getColor(x, y) >>> 24) & 0xff) >= ALPHA_THRESHOLD) {
+							opaque[y * sourceWidth + x] = true;
+							opaquePixels++;
 						}
 					}
 				}
-				// A texture with no visible pixel at all cannot own a hit area. Treating it as unreadable keeps
-				// the caller's rectangular fallback instead of making the whole node unreachable.
-				if (opaqueCells == 0) {
+				if (opaquePixels == 0) {
 					return null;
 				}
-				return new MaskGrid(sourceWidth, sourceHeight, step, width, height, opaque);
+				return new MaskGrid(sourceWidth, sourceHeight, 1, sourceWidth, sourceHeight, opaque);
 			} finally {
 				image.close();
 			}

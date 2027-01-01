@@ -24,12 +24,17 @@ public final class PuffishNodeHitTest {
 	private static final int ADVANCEMENT_SHEET_SIZE = 256;
 	private PuffishNodeHitTest() { }
 
+	public static void clearMasks() {
+		MASKS.clear();
+	}
+
 	/** A texture region plus its half extent in node units, before the node's own scale is applied. */
 	private record Layer(TextureLayer texture, float nodeHalf) { }
 
 	/**
 	 * True when the point sits inside the node's rectangular pick box but on no pixel this node paints. Only the
-	 * current frame state is sampled, matching Pufferfish's renderer; unreadable masks preserve its original pick.
+	 * current frame state is sampled, matching Pufferfish's renderer; unreadable masks fall back to a small
+	 * icon-centred safe box instead of the full node rectangle.
 	 */
 	public static boolean outsidePaintedPixels(ClientSkillConfig skill, ClientSkillDefinitionConfig definition,
 			Skill.State state, int worldX, int worldY) {
@@ -37,23 +42,29 @@ public final class PuffishNodeHitTest {
 			return false;
 		}
 		var layers = layers(definition, state);
-		if (layers.isEmpty()) {
-			return false;
-		}
 		var client = MinecraftClient.getInstance();
 		var size = definition.size();
-		var inconclusive = false;
+		var sawReadableLayer = false;
 		for (var layer : layers) {
 			var half = Math.round(layer.nodeHalf() * size);
 			var outcome = MASKS.contains(client, layer.texture(), skill.x(), skill.y(), half, worldX, worldY);
 			if (outcome == NodeHitMaskCache.Result.HIT) {
 				return false;
 			}
-			if (outcome == NodeHitMaskCache.Result.UNKNOWN) {
-				inconclusive = true;
+			if (outcome == NodeHitMaskCache.Result.MISS) {
+				sawReadableLayer = true;
 			}
 		}
-		return !inconclusive;
+		var textureIcon = definition.icon() instanceof ClientIconConfig.TextureIconConfig;
+		if (sawReadableLayer && textureIcon) {
+			return true;
+		}
+		return !insideIconSafeBox(skill, size, worldX, worldY);
+	}
+
+	private static boolean insideIconSafeBox(ClientSkillConfig skill, float size, int worldX, int worldY) {
+		var half = Math.max(1, Math.round(8.0F * size));
+		return Math.abs(worldX - skill.x()) < half && Math.abs(worldY - skill.y()) < half;
 	}
 
 	private static List<Layer> layers(ClientSkillDefinitionConfig definition, Skill.State state) {
